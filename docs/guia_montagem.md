@@ -9,19 +9,20 @@ Testado de 27/10 a 10/11/2026. Esquemático: `schematics/esquematico_pluvia.png`
 - **5 V compartilhado** numa linha do meio da protoboard (linha 10, furos a–c), com **3 jumpers macho-fêmea
   inteiros, sem emendas**: VCC do conversor, 5V da ESP e Vcc do sensor. Emendas e a fileira lateral derrubam
   a tensão e causam *brownout* quando a câmera e o Wi-Fi ligam.
-- **HC-SR04**: Trig → IO14; Echo → divisor de tensão → IO15; Gnd → GND comum. Não confie nas cores sem verificar as conexões.
+- **HC-SR04**: Trig → IO14 (amarelo), Echo → resistor de 1 kΩ → IO15 (verde), Gnd → GND da ESP ao lado do 5V (preto).
   O sensor precisa de 5 V: no pino VCC da ESP (3,3 V) ele dá "leitura inválida" o tempo todo.
 - O pino **VCC** da ESP fica **vazio** (é saída, não entrada). O **cartão microSD fica fora** (usa IO14/IO15).
-- Divisor necessário: Echo → resistor de 1 kΩ → IO15, e deste ponto resistor de 2 kΩ → GND. Um resistor em série sozinho não reduz o sinal de 5 V a 3,3 V.
+- Melhoria pendente: resistor de 2 kΩ do lado da ESP ao GND, formando divisor de tensão para o Echo (5 V → 3,3 V).
 
 ## Gravar o firmware
 
 1. Abra no VS Code a pasta que contém o `platformio.ini` (não a pasta de cima).
 2. Escolha o ambiente na barra azul: `env:esp32cam` (projeto) ou `env:teste-camera` (só a câmera).
-3. Com o USB desconectado, ligue **IO0** ao **GND comum**, preservando as demais ligações de terra. Confirme os rótulos dos pinos e o esquema da sua placa antes de conectar.
+3. Com o USB desconectado: tire o fio preto do GND ao lado do 5V e ligue um jumper do **IO0** nesse GND.
+   O pino "GND/R" não serve: nessa placa ele não é um GND de verdade.
 4. Feche o Serial Monitor, conecte o USB (empurre o mini-USB até o fim) e clique em Upload.
 5. Aperte o RST só se o `Connecting...` ficar parado por vários segundos.
-6. Depois do `SUCCESS`: desconecte o USB, tire o jumper do IO0 e conecte novamente.
+6. Depois do `SUCCESS`: desconecte, tire o jumper do IO0, devolva o preto e conecte de novo.
 
 ## Rede, broker e coletor (em qualquer computador)
 
