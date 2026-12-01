@@ -1,102 +1,163 @@
-# Checklist atualizado — Pluvia
+Fase 1 — Núcleo de dados e infraestrutura (integração, parte 1\)
 
-Atualizado em 01/12/2026 com base na `main` após o merge `63b8e1c`, que integrou `origin/integration` e preservou os commits de teste da ESP em `origin/main`. A análise não verifica serviços externos nem a execução em hardware neste ambiente.
+- [x]  ~~Banco de dados (Postgres) no lugar do CSV, alimentado pelo coletor MQTT. Preservar os testes de test/test\_coletor.py.~~  
+- [x]  ~~docker-compose.yml inicial com Mosquitto, Postgres e coletor; depois crescer com os demais serviços. Criar Dockerfile e requirements.txt.~~  
+- [ ]  Demonstrar a publicação MQTT e a persistência no banco (CC 1 da Ideação).  
+- [ ] Tabela sensores (sensor, unidade, altura de montagem, alias do tópico) e coletor preenchendo unidade\_id e nivel\_agua\_cm.  
+- [ ] Unificar PLUVIA\_01 com sensor01. É uma mudança no firmware, no simulador e no coletor, e é uma pré-condição dos outros itens.  
+- [ ] Gravar as fotos em fotos\_sensor. Também é coletor e banco. A classificação das fotos não entra aqui: ela é feita pela DAG de ingestão, na Fase 3\.
 
-**Como ler:** `[x]` indica atividade com implementação ou evidência documental encontrada; `[~]` indica implementação parcial, necessidade de comprovação ou trabalho descrito como concluído pelo grupo sem evidência suficiente nesta branch; `[ ]` indica pendência. Um `[x]` no código não comprova, sozinho, que o sistema foi executado fisicamente ou que toda a entrega foi aceita. As datas abaixo são as do planejamento original; as semanas passadas não implicam que todas as tarefas foram concluídas no prazo.
+Fase 2 — Modelagem em paralelo (pode ser feita por outra parte do grupo durante a Fase 1\)  
+Dados e EDA (15%)
 
-**Verificação nesta cópia:** compilação Python passou e os 2 testes disponíveis de `embarcado.test_coletor` passaram em 01/12/2026. O guia da ESP registra testes de bancada, mas não foram repetidos nesta sessão. Isso não comprova PostgreSQL real, Docker completo, Airflow ou fluxo ponta a ponta.
+- [x]  ~~Bootstrap dataset em data/ (ou documentar onde fica) com instrução de como obtê-lo, já que tem 227 mil linhas.~~  
+- [x]  ~~Estatísticas descritivas em tabela (média, desvio, mínimo, máximo, quartis, % de ausentes por coluna) e a proporção de positivos (evento raro: dizer o desbalanceamento em número).~~  
+- [x]  ~~Tratamento de dados com justificativa por decisão, uma frase cada: ausentes (por que dias\_desde\_ultimo\_alag fica vazia e como foi imputada), normalização (necessária para KNN e MLP, desnecessária para árvores), encoding de bairro e regional (one-hot ou target encoding, e o risco de vazamento), colunas removidas por vazamento (n\_registros\_alag\*).~~  
+- [x]  ~~No mínimo 5 visualizações, cada uma com um parágrafo de interpretação ("o que mostra" e "o que isso significa para o modelo"). Sugestão: taxa de alagamento por faixa de chuva; ocorrências por mês ou ano; alagamentos por bairro; ausentes por coluna; correlação entre variáveis de chuva e maré; distribuição do nível do sensor.~~  
+- [ ]  Preparação reproduzível: a função de limpeza é a mesma no notebook e na DAG do Airflow, importada de src/, para não divergir.  
+- [x] ~~Métricas e protocolo (definir ANTES de treinar, a especificação pede "métricas previamente definidas")~~  
+- [x]  ~~Escolher e justificar as métricas para evento raro: PR-AUC, recall nos top 1% e F1 da~~   
+- [ ] classe positiva, não acurácia. Escrever isso numa seção "Protocolo" do notebook.
 
-## Semanas 11 e 12 — Dados, MQTT e primeira versão do modelo
+Baseline e comparação (30%)
 
-- [x] Levantar e documentar dados históricos de chuva, maré e ocorrências, suas limitações e qualidade. Evidência: `relatorio_qualidade.md` e scripts `baixar_dados.py` e `baixar_local.py`.
-- [x] Definir alvo e variáveis, limpar e preparar dados e realizar EDA. Evidência: `notebooks/01_eda_preparacao.ipynb` e `src/preparacao.py`.
-- [~] Disponibilizar o bootstrap dataset e garantir que outra pessoa consiga reproduzi-lo: o relatório descreve o dataset, mas os CSVs `processed/` não estão versionados na branch. Documentar fontes, acesso, comandos, versões e uma amostra ou forma confiável de recriá-lo.
-- [x] Definir a estrutura inicial do banco em `schema.sql`.
-- [~] Configurar broker, publicação pelo ESP32 e recepção MQTT: o grupo marcou os testes como concluídos e há firmware, configuração Mosquitto e coletor. Reunir logs ou vídeo dos testes; a execução não foi verificada nesta análise.
-- [x] Criar simulador MQTT: `embarcado/simulador.py` publica leituras e fotos, com documentação em `embarcado/README.md` e `ROTEIRO.md`.
-- [~] Receber e persistir leituras e imagens: `embarcado/coletor.py` prevê CSV e arquivos, e PostgreSQL opcional. Demonstrar o fluxo executado e conferir os dados persistidos.
-- [x] Treinar e avaliar uma primeira versão do modelo: notebooks de modelagem e relatório apresentam resultados; garantir acesso ao dataset e aos artefatos para reprodução.
+- [x]  ~~Baseline (regressão logística), com justificativa e métricas em conjunto de validação; registrado no MLflow como experimento próprio (CC 3).~~  
+- [x]  ~~Comparar pelo menos 3 modelos da lista: KNN, Árvore de Decisão, Random Forest, AdaBoost, MLP, todos com o mesmo protocolo, no mesmo split e registrados no MLflow (CC 4). Para o desbalanceamento, tratar com class\_weight ou amostragem e dizer qual foi usada.~~  
+- [x]  ~~Tabela final com média e desvio de cada métrica por modelo, e a escolha do modelo final justificada.~~  
+- [x]  ~~Visualizações da comparação: matriz de confusão, curvas ROC e PR de todos os modelos no mesmo gráfico, gráfico de erro, importância de variáveis; mais a análise crítica (qual modelo ganhou, por quê, onde falha).~~
 
-## Semana 13 — Modelo e sistema embarcado
+Validação
 
-- [x] Avaliar e ajustar modelos, comparando regressão logística, floresta aleatória e gradient boosting. Evidência: `notebooks/02_modelagem_mlflow.ipynb` e `relatorio_qualidade.md`.
-- [x] Definir uma primeira regra de níveis de risco e alerta combinado em `src/modelo.py` e `src/alerta.py`.
-- [~] Validar os critérios de risco e calibrar os limiares do sensor (5, 15 e 30 cm) com a instalação e dados reais; os limiares atuais são provisórios.
-- [~] Organizar e disponibilizar histórico de risco por região: existem dados e métricas por bairro, mas ainda é necessário persistir e consultar o histórico das inferências.
-- [~] Comprovar estabilidade das leituras, chegada das mensagens e captura da câmera: o checklist original indica que foram testadas; anexar evidências, condições e resultados. O firmware e os testes de câmera existem na branch.
-- [~] Integrar leituras ao banco: há código em `embarcado/armazenamento.py` e tabelas no schema, mas o próprio `INTEGRACAO.md` informa que o schema ainda precisa ser executado em PostgreSQL real.
+- [x]  ~~Holdout: manter o split cronológico (2014–17 treino, 2018–21 teste) e dizer que separa o futuro do passado.~~  
+- [x]  ~~Validação cruzada: k-fold estratificado, ou leave-one-year-out justificado (respeita o tempo e evita vazamento entre dias vizinhos). Informar média e desvio entre folds.~~  
+- [x]  ~~Análise de estabilidade: variação das métricas entre folds/anos (o notebook já nota que 2018 tem 1 positivo).~~  
+- [x]  ~~Overfitting/underfitting: comparar desempenho de treino × validação, com curva de aprendizado ou tabela por modelo; interpretar.~~  
+- [x]  ~~Leave-One-Out: a especificação diz "quando aplicável". Escrever que não é aplicável (227 mil linhas) e por quê, em vez de ignorar.~~
 
-## Semana 14 — Backend, banco e API
+Hiperparâmetros (CC 5\)
 
-- [~] Criar e configurar PostgreSQL e executar `schema.sql` em um banco vazio; o Compose, schema e instruções existem, mas a execução em banco vazio não foi comprovada nesta sessão.
-- [~] Testar a conexão e persistência de leituras e fotos no PostgreSQL, incluindo indisponibilidade do banco e recuperação; existem código e testes simulados, mas falta comprovação com banco real.
-- [~] Consolidar o processamento MQTT como serviço executável e verificar publicação, validação, gravação e reconexão. O coletor já existe.
-- [x] Criar API para consultar sensores, últimas leituras, histórico, inferências e níveis de risco; `api/main.py` expõe `/leituras`, `/risco`, `/imagem`, `/saude` e `/metricas`.
-- [~] Integrar a API ao modelo treinado e ao alerta combinado: a API carrega o modelo do Registry e calcula risco, mas o alerta combinado ainda não é executado automaticamente pelo pipeline.
-- [~] Testar armazenamento e consultas de ponta a ponta, incluindo dados ausentes, leitura antiga, erro de conexão e entradas inválidas; há testes automatizados da API e do coletor, mas falta teste real integrado.
+- [x]  ~~Escolher o modelo a otimizar e a técnica (Grid, Random ou Optuna), justificando (ex.: Optuna pelo custo de busca).~~  
+- [x]  ~~Documentar: estratégia, espaço de busca (parâmetro e faixas), número de tentativas, métrica otimizada e a validação usada dentro da busca.~~  
+- [x]  ~~Cada tentativa registrada no MLflow (run aninhada), com o melhor resultado comparado ao modelo sem otimização.~~
 
-## Semana 15 — Frontend e dashboard
+MLflow (CC 3, 4, 5\)
 
-- [x] Definir estrutura visual: o dashboard Streamlit existe em `applications/dashboard/` e o guia da ESP documenta a demonstração.
-- [~] Desenvolver dashboard integrado à API/MQTT com estado dos sensores, últimas leituras, inferências, níveis de risco, horário da última atualização e falhas de comunicação: o dashboard já mostra dados do coletor, nível, série, fotos e IA, mas ainda não consome a API nem mostra inferências históricas.
-- [ ] Implementar mapa e visualização de risco por região, usando dados disponíveis e identificando ausência ou desatualização de informação.
-- [~] Exibir histórico de leituras, inferências e alertas por região/sensor: o histórico de leituras e análises de fotos existe; inferências e alertas persistidos ainda não.
-- [~] Integrar a interface à API e testar carregamento, atualizações, erros e apresentação dos dados: atualização automática e tratamento de falha existem, mas a interface ainda não chama a API.
+- [x]  ~~Servidor MLflow no Compose, com armazenamento persistente (banco e pasta de artefatos).~~  
+- [x]  ~~Três experimentos separados: baseline, comparacao-modelos, otimizacao.~~  
+- [x]  ~~Em cada run: parâmetros, métricas, artefatos (gráficos, matriz de confusão, tabela) e o modelo salvo com assinatura de entrada.~~  
+- [x]  ~~Registrar o modelo final no Model Registry (ex.: pluvia-risco, estágio Production) para a API carregar por nome.~~  
+- [x]  ~~Prints da interface do MLflow comparando runs, para o relatório.~~
 
-## Semana 16 — 16 a 22 de novembro — Embarcados e alertas
+\>\>\>\>\> prints estão no repositório, falta colocar no relatório
 
-- [x] Consolidar e testar firmware do ESP32-CAM, ultrassom e câmera; o firmware, teste de câmera e guia de montagem estão em `embarcado/firmware/` e `docs/guia_montagem.md`, com teste de bancada registrado.
-- [x] Verificar tratamento de leitura inválida e queda de conexão, envio contínuo e reconexão com testes registrados; há reconexão no firmware/coletor e testes do coletor.
-- [ ] Corrigir ou mapear a diferença entre `sensor_id` do payload (`PLUVIA_01`) e identificador no tópico (`sensor01`), para associar leituras e fotos.
-- [~] Unificar e documentar configuração do endereço do broker, credenciais e horário: os documentos e `.env.example` descrevem IP/porta, mas ainda falta sincronização de tempo na placa e autenticação do broker.
-- [~] Implementar alertas preventivos: `src/alerta.py` calcula um alerta combinado, mas ainda falta execução automática, persistência e apresentação pela solução.
-- [ ] Testar o fluxo sensor ou simulador → MQTT → coletor → armazenamento → API → dashboard; documentar as evidências.
-- [ ] Decidir se análise de imagens faz parte do escopo: atualmente as fotos são apenas armazenadas; não há detecção de obstruções.
+Fase 3 — Pipeline e integração (parte 2\)  
+Depende das Fases 1 e 2\.
 
-## Semana 17 — 23 a 29 de novembro — Integração e validação
+Infraestrutura:
 
-- [~] Construir DAG(s) no Apache Airflow para ingestão, validação, preparação e disponibilização dos dados de treinamento: existe a DAG `pluvia_saude` com agendamento e retentativas, mas ainda não a pipeline completa.
-- [ ] Automatizar o consumo de novos dados e a geração de inferências: obter as variáveis de bairro e dia necessárias ao modelo, aplicar o pré-processamento e registrar resultado, horário, versão do modelo e origem do alerta.
-- [~] Definir e demonstrar como as leituras do sensor se relacionam ao modelo: `src/alerta.py` e `INTEGRACAO.md` documentam a regra do maior nível; o sensor não é variável de entrada do modelo. Falta demonstrar o fluxo exigido em execução.
-- [~] Implementar Docker Compose com broker MQTT, PostgreSQL, Airflow, MLflow, API, coletor e dashboard, além de configuração, volumes, inicialização e documentação: todos os serviços estão definidos, mas a execução completa em máquina limpa ainda não foi demonstrada.
-- [ ] Validar MQTT, banco, API, processamento, dashboard e alertas juntos, incluindo recuperação de falhas e leitura vencida.
-- [~] Conferir e registrar experimentos no MLflow: os notebooks contêm chamadas de registro e o relatório descreve resultados e modelos registrados; o armazenamento `mlruns` e os modelos não estão nesta cópia. Garantir que experimentos, trials e artefatos sejam acessíveis ou reproduzíveis.
-- [ ] Conferir o acesso ao modelo final e suas dependências, refazer a execução em ambiente limpo e registrar versão do dataset e do modelo.
-- [~] Verificar segurança e configuração para a demonstração: há arquivo de exemplo e regras para ignorar segredos; o Mosquitto atual permite acesso anônimo e não usa TLS. Validar a configuração efetiva e o acesso aos serviços.
-- [~] Corrigir problemas encontrados, guardar resultados dos testes e registrar limitações: as limitações estão em `INTEGRACAO.md` e `relatorio_qualidade.md`, e os 8 testes Python acima passaram. Faltam testes integrados e registro de suas evidências e correções.
+- [x]  ~~Serviço do Airflow no Compose (webserver/scheduler, com o banco de metadados dele, separado do Postgres dos dados) e DAGs montadas em volume.~~
 
-## Semana 18 — 30 de novembro a 6 de dezembro — Status Report 2
+	  
+Ingestão:
 
-- [~] Organizar documentação técnica: `INTEGRACAO.md`, `embarcado/README.md` e `relatorio_qualidade.md` cobrem arquitetura, configuração, testes e limitações. Completar reprodução do dataset e documentar os serviços e endpoints quando existirem.
-- [~] Reunir evidências: há notebooks com resultados, relatório e testes Python executados nesta análise. Faltam reunir dados de exemplo, logs MQTT e do coletor, registros no banco, DAG executada, artefatos MLflow, resposta da API, dashboard e evidências integradas.
-- [ ] Preparar slides e atualizar o Google Site com as entregas, resultados, responsáveis e limitações.
-- [~] Preparar e testar o ambiente de demonstração; o simulador está pronto como alternativa ao hardware, mas o ambiente completo ainda não foi executado de ponta a ponta.
-- [ ] Ensaiar o SR2 e dividir a apresentação entre os integrantes.
+- [ ] \[Obrigatório\] DAG de ingestão: lê as leituras e fotos novas do banco desde a última execução. Deve ser idempotente: rodar duas vezes não duplica dados.  
+- [ ] \[Obrigatório\] Classificação das fotos novas dentro da DAG (CLIP, ou chamada a POST /imagem), gravando \`classe\` e \`confianca\` em \`fotos\_sensor\`.  
+- [ ] \[Obrigatório\] Fonte de chuva em tempo real (INMET A301 ou Open-Meteo) e maré harmônica para a data atual, gravadas no banco. Sem isso não existe "previsão de hoje". 
 
-## Semana 19 — 7 a 13 de dezembro — Apresentação final
+	  
+	Preparação:
 
-- [ ] Demonstrar aquisição física ou simulada, MQTT, persistência, Airflow, MLflow, Docker Compose, API e dashboard em um fluxo integrado.
-- [ ] Explicar a arquitetura, as decisões técnicas, os resultados de validação e o papel da regra que combina sensor e modelo.
-- [ ] Apresentar mapa, histórico, alertas e monitoramento conforme implementados; mostrar evidências dos testes.
-- [ ] Discutir limitações dos dados e do modelo, medidas de segurança e próximos passos; finalizar e organizar as entregas.
+- [ ] \[Obrigatório\] Agregação diária do sensor em \`sensor\_dia\` (nível máximo, mediana em janela para filtrar ruído do ultrassom, fração de fotos com lixo ou água), com \`ON CONFLICT\` na chave (sensor, dia).  
+- [ ] \[Obrigatório\] DAG de preparação: limpeza, tratamento de ausentes e montagem das features do dia atual com o mesmo \`src/preparacao.py\` do notebook de EDA (normalização, encoding). Grava uma tabela pronta para treino.  
+- [ ] \[Obrigatório\] Disponibilização para treino: a saída da preparação fica num local que o notebook, o script de treino e o MLflow leiam (tabela ou arquivo versionado).  
+    
+  Inferência:  
+- [ ] \[Obrigatório\] Passo de inferência: depois da preparação, chama a API ou carrega o modelo do Registry e grava as previsões em \`previsoes\` (com \`modelo\_versao\`), para o dashboard mostrar. Dispara por agendamento (ex.: a cada 15 min ou a cada hora) ou por sensor (\`SqlSensor\` em leitura nova).  
+- [ ] \[Obrigatório\] Parâmetro de cenário na DAG (ex.: "chuva forte hoje") para a demonstração, já que não vai chover na apresentação. Dizer abertamente que é cenário simulado.  
+- [ ] \[Obrigatório\] Fusão por regra gravada junto da previsão: \`nivel\_modelo\`, \`nivel\_sensor\`, \`nivel\_foto\` e \`nivel\_final\` (máximo dos três). Substitui o \`alerta.py\`, que ainda lê CSV.  
+    
+  Validação cruzada:  
+- [ ] Tarefa que cruza \`previsoes\` com \`sensor\_dia\` e registra "modelo subestimou" (modelo nível baixo, sensor nível alto).  
+- [ ] Tarefa que registra "leitura inconsistente" quando foto e ultrassom divergem. Responde "e se o sensor falhar?".  
+    
+  Retreino:  
+- [ ] \[Se der tempo; tratar como trabalho futuro no relatório\] DAG que treina, registra no MLflow e promove o modelo se a métrica melhorar. O sensor só vira feature quando houver meses de leituras.
 
-## Conferência específica dos entregáveis de Machine Learning
+  Operação e demonstração  
+- [ ] \[Obrigatório\] Agendamento, retentativas e alertas de falha configurados.  
+- [ ] \[Obrigatório\] Testar a DAG com dados novos chegando do ESP32 (ou do simulador com \`--variar\`) durante a demonstração: leitura nova gera previsão nova sem ninguém rodar nada à mão.  
+- [ ] \[Obrigatório\] Prints da interface do Airflow com as DAGs executadas, para o relatório e a apresentação.
 
-- [x] **Ideação e definição do problema:** os notebooks e o relatório descrevem previsão de risco de alagamento por bairro e dia. Organizar a apresentação da proposta e das decisões.
-- [~] **Bootstrap e aquisição:** dados históricos e aquisição MQTT estão descritos e implementados em parte; falta garantir acesso reproduzível ao dataset e comprovar publicação, recepção e persistência em execução.
-- [~] **Pipeline e EDA:** EDA e preparação estão nos notebooks e em `src/preparacao.py`; falta a orquestração automática no Airflow e sua execução demonstrada.
-- [~] **Modelo baseline:** regressão logística e métricas constam dos notebooks e relatório; verificar que parâmetros, métricas e artefatos estejam efetivamente acessíveis no MLflow reproduzido.
-- [~] **Três modelos e comparação:** os notebooks comparam logística, floresta e boosting, com gráficos e análise crítica; confirmar acesso aos registros e artefatos MLflow de cada experimento.
-- [~] **Otimização:** o notebook usa Optuna e prevê registro dos trials no MLflow; reproduzir e conferir parâmetros, resultados e registros persistidos.
-- [x] **Validação cruzada e generalização:** notebook e relatório discutem validação por ano, contraste com k-fold estratificado, estabilidade, overfitting e teste cronológico. Preservar os resultados e evidências para apresentação.
-- [~] **Modelo integrado à aquisição:** existe função para combinar previsão com leitura recente, mas falta serviço automático que obtenha as variáveis necessárias, execute inferências e mostre os resultados.
-- [~] **Docker Compose:** os serviços necessários estão definidos no Compose; falta validar a inicialização completa por um comando em máquina limpa.
-- [~] **Dashboard:** integra dados de aquisição e monitoramento básico do sensor; ainda faltam inferências e monitoramento completo da execução.
-- [ ] **Demonstração completa:** executar e apresentar todos os componentes integrados, com justificativas e limitações.
+      API 
 
-## Pontos de atenção para a apresentação
+- [ ]  API de inferência (FastAPI) em api/:  
+- [x]  ~~Carrega o modelo do Model Registry do MLflow pelo nome, sem caminho de arquivo fixo.~~  
+- [ ]  POST /risco (bairro, data): busca a leitura do sensor no banco e devolve probabilidade, nível 0–3, nível medido e versão do modelo usada.  
+- [x]  ~~POST /imagem (ou dentro de /risco): classificação da foto (lixo, água, normal), movida do dashboard para a API.~~  
+- [x]  ~~GET /saude (status do modelo, do banco e do broker), GET /metricas (métricas do modelo ativo) e GET /leituras (últimas leituras).~~  
+- [x]  ~~Validação de entrada (Pydantic), erros claros e documentação automática em /docs, que serve de demonstração.~~  
+- [x]  ~~Teste automatizado dos endpoints.~~  
+- [ ]  Integração do modelo ao pipeline com consumo automático de novos dados (CC 7): demonstrar que uma leitura nova gera uma previsão nova sem ninguém rodar nada à mão.
 
-- O relatório descreve dados muito desbalanceados e poucos eventos independentes; a validação cronológica reportada da logística otimizada tem PR-AUC de aproximadamente 0,033. Não apresentar o resultado como garantia de previsão de todos os alagamentos.
-- O sensor não foi usado para treinar o modelo. O dashboard atual combina o nível do sensor com a análise opcional da imagem; a integração automática com o nível do modelo ainda está pendente.
-- Os dados usados no treino são históricos e o relatório aponta limitações de chuva, maré e registros. Documentar como serão obtidas as variáveis necessárias para uma inferência atual.
-- A `main` analisada agora contém a integração de `origin/integration` e os commits de teste da ESP vindos de `origin/main`; o repositório separado de ML continua fora desta cópia.
+
+      Dashboard (Streamlit)
+
+- [x]  ~~Dashboard (Streamlit, bloco "Funcionalidade do dashboard" e 15 pts do Embarcados). Hoje ele lê arquivos do coletor; precisa passar a consumir a API e o banco. Deve ter, cada um verificável na demonstração:~~  
+- [ ]  Interatividade: seletor de bairro e de ponto, intervalo de datas e atualização automática; ajuste dos limiares na barra lateral (já existe a altura do sensor).  
+- [ ]  Dados da infraestrutura em tempo real: nível da água atual e série temporal do sensor, última foto com a classificação, vindos do banco ou da API (não de arquivo).  
+- [ ]  Indicadores (KPIs): nível atual, status do ponto (0–3), máximo do dia, tempo desde a última leitura, contagem de alertas.  
+- [ ]  Previsões/inferências do modelo: risco por bairro e dia, com o nível de risco em cores e histórico das previsões gravadas pela DAG.  
+- [ ]  Métricas do modelo: PR-AUC, recall, matriz de confusão e versão do modelo em produção, lidas da API ou do MLflow.  
+- [ ]  Monitoramento do funcionamento em tempo de execução: status do broker, do coletor, da API, do Airflow e do MLflow (verde ou vermelho); "última mensagem recebida há X s"; alerta se o sensor parar de enviar; última execução da DAG com sucesso.  
+- [ ]  Métricas do Projeto 6 (exigido pela especificação): mapa ou tabela do ponto monitorado e a relação entre o nível do sensor, a imagem e o risco do modelo.  
+- [ ]  Mostrar o que acontece quando a API ou o banco estão fora (mensagem em vez de erro de tela).
+
+
+      Docker
+
+- [x]  ~~Docker Compose com serviços nomeados: mosquitto, postgres, coletor, airflow (+ banco do Airflow), mlflow, api, dashboard. Requisitos:~~  
+- [ ]  docker compose up (um único comando) sobe tudo e funciona numa máquina limpa.  
+- [x]  ~~Healthchecks e depends\_on, para a API só subir depois do MLflow e do banco.~~  
+- [x]  ~~Variáveis em .env (exemplo em .env.example), sem senhas no Git.~~  
+- [x]  ~~Volumes persistentes para banco, MLflow e imagens.~~  
+- [ ]  Testar do zero numa máquina diferente (clonar e rodar) antes de entregar.  
+- [ ]  Teste ponta a ponta: sensor → MQTT → banco → Airflow → API → dashboard.  
+- [x]  ~~Simulador do sensor (script que publica leituras e fotos de teste no MQTT): para o plano B da apresentação e para testes quando o hardware não estiver disponível. A especificação aceita embarcado "físico ou simulado".~~  
+- [ ]  Robustez do coletor e do firmware: reconexão automática ao broker, tratamento de leitura inválida e comportamento com Wi-Fi fora do ar.
+
+Fase 4 — Hardware e extras (pode correr junto com a Fase 3\)
+
+- [ ]  Divisor de tensão (2 kΩ) no Echo do HC-SR04.  
+- [ ]  LED RGB do kit como indicador de nível (atuador).  
+- [ ]  Verificar uso explícito de FreeRTOS (tarefas) no firmware.  
+- [ ]  Bônus (até 10 pts): alertas por e-mail ou Telegram nos níveis Alerta/Crítico; comunicação em IPv6.
+
+Fase 5 — Documentação e relatórios (começar a escrever na Fase 4; fechar até 03/12)
+
+- [ ]  README (exigido pelas duas disciplinas):  
+- [ ]  Nome e sobrenome de cada integrante com o @ do GitHub (hoje só os nomes).  
+- [ ]  Nome da solução e descrição breve.  
+- [ ]  Link do Google Sites do projeto (a especificação de AM exige).  
+- [ ]  Instruções detalhadas de compilar e executar: pré-requisitos, cp .env.example .env, docker compose up, endereços de cada serviço (dashboard, Airflow, MLflow, API /docs), como gravar o firmware e como rodar o simulador.  
+- [ ]  Requisitos de hardware e lista do kit; tabela de tópicos MQTT (já existe, manter atualizada com a câmera).  
+- [ ]  Atualizar docs/arquitetura\_pluvia.png e o esquemático para incluir banco, Airflow, MLflow e API, e a câmera, se ainda não constar.  
+- [ ]  Relatório SBC (AM) em reports/, no template sem alterar margens, fonte ou colunas (fora do formato \= nota 0 em Comunicação). Seções: resumo, introdução, trabalhos relacionados, dados e EDA, metodologia (validação e métricas), modelagem e resultados, MLOps e arquitetura, resultados da integração, limitações e conclusão. Incluir limitações, entre elas que o dataset histórico (2014–2021) não tem nível medido, que a classificação de imagem é zero-shot ou treinada com poucas fotos, e como trabalho futuro validar o risco previsto contra o sensor.  
+- [ ]  Relatório CSBC/ABNT2 (Embarcados) em docs/, como Projeto\_Embarcados\_GrupoX.pdf: introdução, metodologia, resultados, códigos em apêndice. Conteúdo: hardware e ligações, firmware, fluxo MQTT, testes de bancada, problemas encontrados (brownout, SD e IO14/15) e dashboard.  
+- [ ]  Referências (artigos, dados da Prefeitura/APAC/Defesa Civil) nos dois relatórios, e a fonte de cada base em csv/fontes\_de\_dados.csv.  
+- [ ]  Declaração de uso de IA no relatório do Embarcados, no texto exato do PDF (IA só para revisão de texto). Os dois relatórios são PDFs separados.  
+- [ ]  Conferir a estrutura de pastas final: itens ausentes por diretório reduzem a nota de GitHub.  
+- [ ]  Conferir se há commits de vários integrantes.
+
+Fase 6 — Fechamento (03/12 a 12/12)
+
+- [ ]  03/12, até 23h59: entregar o relatório PDF e o link do repositório no Google Classroom.  
+- [ ]  Ensaiar a demonstração ao vivo e ter um plano B (vídeo ou capturas) caso o Wi-Fi do local falhe. Projeto que não funciona na apresentação perde 50% de "Funcionamento".  
+- [ ]  Definir quem apresenta e a divisão de falas.  
+- [ ]  Roteiro da demonstração de AM, nesta ordem: (1) sensor físico ou simulado publicando; (2) mensagem chegando no MQTT e gravada no banco; (3) DAG do Airflow executando; (4) experimentos e modelo no MLflow; (5) docker compose up rodando; (6) chamada à API em /docs; (7) dashboard mostrando a previsão e o monitoramento.  
+- [ ]  Na apresentação, mostrar a arquitetura integrada, as justificativas das decisões técnicas (por que Postgres, Optuna, o modelo escolhido) e as limitações. Preparar respostas para: "por que esse modelo?", "e se o sensor falhar?", "como isso melhora a previsão?".  
+- [ ]  12/12: Mostra TechDesign.
+
+Extras necessários
+
+- [ ]  Decidir com o grupo: uma estrutura de pastas para as duas disciplinas e onde fica o código de ML (este repositório ou pluvia-ml). Sugestão: manter applications/, schematics/ e docs/; mover src/main.cpp para esp32-esp8266/ (serve como embedded/ da AM); adicionar dags/, api/, notebooks/, mlruns/, reports/.  
+- [ ]  Confirmar com o professor de AM: prazo e uso de modelo extra, se houver.
