@@ -19,7 +19,7 @@ O Compose configura `PLUVIA_BROKER` e `PLUVIA_DB_URL`. O coletor exige o banco, 
 # Na raiz, com a infraestrutura em execução
 docker compose --profile simulador up -d --build simulador
 # Uma leitura de teste, sem alterar o simulador em execução
-docker compose run --rm simulador --sensor demo --distancia 12.5 --quantidade 1
+docker compose run --rm simulador python embarcado/simulador.py --sensor demo --distancia 12.5 --quantidade 1
 # Localmente, após instalar as dependências e com broker acessível
 python embarcado/simulador.py --broker 127.0.0.1 --sensor demo --distancia 12.5 --quantidade 1 --foto caminho/foto.jpg
 # Niveis variam automaticamente entre 5 e 30 cm em 60 segundos

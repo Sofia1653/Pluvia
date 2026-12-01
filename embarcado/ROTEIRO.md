@@ -4,7 +4,7 @@
 
 - Configurar `.env`, iniciar Docker e executar `docker compose up -d --build`; confirmar os logs de Mosquitto, PostgreSQL e coletor. Abrir dashboard e documentação da API.
 - Se houver placa, configurar `secrets.h`, conferir alimentação, divisor do ECHO, Wi-Fi e IP do broker; acompanhar o monitor serial a 9600 baud. Não assumir que a montagem física foi validada.
-- Plano sem placa: `docker compose --profile simulador up -d --build simulador`. Para uma leitura pontual: `docker compose run --rm simulador --sensor demo --distancia 12.5 --quantidade 1`. Para testar foto, executar o simulador local com `--foto` e JPEG de teste.
+- Plano sem placa: `docker compose --profile simulador up -d --build simulador`. Para uma leitura pontual: `docker compose run --rm simulador python embarcado/simulador.py --sensor demo --distancia 12.5 --quantidade 1`. Para testar foto, executar o simulador local com `--foto` e JPEG de teste.
 
 ## Apresentação
 
