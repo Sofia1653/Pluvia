@@ -72,7 +72,8 @@ services:
       context: .
       dockerfile: embarcado/Dockerfile
     environment:
-      PLUVIA_BROKER: mosquitto
+      PLUVIA_BROKER: ${PLUVIA_BROKER:-mosquitto}
+      PLUVIA_BROKER_PORTA: ${PLUVIA_BROKER_PORTA:-1883}
       PLUVIA_DB_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres/${POSTGRES_DB}
       PLUVIA_ALTURA_CM: ${PLUVIA_ALTURA_CM:-30}
     volumes:
@@ -91,7 +92,8 @@ services:
       dockerfile: embarcado/Dockerfile
     command: ["python", "embarcado/simulador.py"]
     environment:
-      PLUVIA_BROKER: mosquitto
+      PLUVIA_BROKER: ${PLUVIA_BROKER:-mosquitto}
+      PLUVIA_BROKER_PORTA: ${PLUVIA_BROKER_PORTA:-1883}
       PLUVIA_ALTURA_CM: ${PLUVIA_ALTURA_CM:-30}
     depends_on:
       mosquitto:
@@ -123,7 +125,8 @@ services:
       dockerfile: api/Dockerfile
     environment:
       PLUVIA_DB_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres/${POSTGRES_DB}
-      PLUVIA_BROKER: mosquitto
+      PLUVIA_BROKER: ${PLUVIA_BROKER:-mosquitto}
+      PLUVIA_BROKER_PORTA: ${PLUVIA_BROKER_PORTA:-1883}
       MLFLOW_TRACKING_URI: http://mlflow:5000
 
     volumes:

@@ -9,13 +9,16 @@ coletor e o dashboard. O modelo de risco por bairro fica em [pluvia-ml](https://
 
 ## Estrutura
 
+O mapa completo de pastas está em [`docs/estrutura.md`](docs/estrutura.md). O protótipo visual independente fica em `frontend/`; o dashboard operacional continua em `applications/dashboard/`.
+
 | Caminho | Conteúdo |
 |---|---|
-| `platformio.ini`, `src/main.cpp` | Firmware da ESP32-CAM (sensor + câmera + MQTT) |
+| `embarcado/firmware/` | Firmware da ESP32-CAM (sensor + câmera + MQTT) |
 | `src/teste_camera.cpp` | Teste isolado da câmera (foto no navegador, sem MQTT) |
-| `include/secrets.example.h` | Modelo de configuração de rede (copiar para `secrets.h`, que não vai para o Git) |
-| `src/coletor.py` | Assina o broker e salva leituras no PostgreSQL e fotos em `data/imagens/` |
-| `src/simulador.py` | Simula a ESP32 publicando leituras e, opcionalmente, uma foto via MQTT |
+| `embarcado/firmware/include/secrets.example.h` | Modelo de configuração de rede do firmware |
+| `embarcado/coletor.py` | Assina o broker e salva leituras no PostgreSQL e fotos em `data/imagens/` |
+| `embarcado/simulador.py` | Simula a ESP32 publicando leituras e, opcionalmente, uma foto via MQTT |
+| `frontend/` | Protótipo visual independente, sem broker ou hardware |
 | `applications/dashboard/` | Dashboard Streamlit com nível da água e análise das fotos por IA |
 | `schematics/` | Esquemático das ligações |
 | `docs/` | Guia de montagem, gravação e solução de problemas; diagrama da arquitetura |
@@ -23,7 +26,7 @@ coletor e o dashboard. O modelo de risco por bairro fica em [pluvia-ml](https://
 
 ## Como rodar
 
-1. Crie `include/secrets.h` a partir do exemplo, com a rede Wi-Fi (2,4 GHz) e o IP do computador do broker.
+1. Crie `embarcado/firmware/include/secrets.h` a partir do exemplo, com a rede Wi-Fi (2,4 GHz) e o IP do computador do broker.
 2. Grave o firmware com o PlatformIO (ambiente `esp32cam`; veja o passo a passo em `docs/guia_montagem.md`).
 3. Broker: `docker run -d --name mosquitto -p 1883:1883 eclipse-mosquitto mosquitto -c /mosquitto-no-auth.conf`
    (depois, só `docker start mosquitto`). No Windows, libere a porta 1883 no firewall (comando no guia).
@@ -32,7 +35,7 @@ coletor e o dashboard. O modelo de risco por bairro fica em [pluvia-ml](https://
 5. Instale as dependencias com `pip install -r requirements.txt`. Configure `PLUVIA_DB_URL`
    para `postgresql://pluvia:SENHA@localhost:5432/pluvia`, usando a senha escolhida (caracteres especiais
    na URL devem ser codificados). No PowerShell: `$env:PLUVIA_DB_URL = 'postgresql://pluvia:SENHA@localhost:5432/pluvia'`.
-6. Coletor: `python src/coletor.py` (outro computador: defina `PLUVIA_BROKER` com o IP dele).
+6. Coletor: `python embarcado/coletor.py` (outro computador: defina `PLUVIA_BROKER` com o IP dele).
 7. Dashboard: `pip install -r applications/dashboard/requirements.txt`, configure a mesma `PLUVIA_DB_URL` no terminal e execute
    `streamlit run applications/dashboard/app.py`.
 
