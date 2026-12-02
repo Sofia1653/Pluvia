@@ -51,6 +51,9 @@ mosquitto_passwd
 .vscode/
 
 # Embarcado (ESP32-CAM)
+\.pio/
+\.pioenvs/
+\.piolibdeps/
 embarcado/firmware/include/secrets.h
 embarcado/firmware/.pio/
 embarcado/dados/

@@ -2,10 +2,10 @@ Fase 1 — Núcleo de dados e infraestrutura (integração, parte 1\)
 
 - [x]  ~~Banco de dados (Postgres) no lugar do CSV, alimentado pelo coletor MQTT. Preservar os testes de test/test\_coletor.py.~~  
 - [x]  ~~docker-compose.yml inicial com Mosquitto, Postgres e coletor; depois crescer com os demais serviços. Criar Dockerfile e requirements.txt.~~  
-- [~]  Demonstrar a publicação MQTT e a persistência no banco (CC 1 da Ideação): há simulador e teste de integração; falta reunir log/captura da execução.  
-- [~] Tabela sensores (sensor, unidade, altura de montagem, alias do tópico) e coletor preenchendo unidade\_id e nivel\_agua\_cm: o schema prevê as tabelas e campos, mas o coletor ainda não preenche todos eles.  
+- [~]  Demonstrar a publicação MQTT e a persistência no banco (CC 1 da Ideação).  
+- [~] Tabela sensores (sensor, unidade, altura de montagem, alias do tópico) e coletor preenchendo unidade\_id e nivel\_agua\_cm.  
 - [ ] Unificar PLUVIA\_01 com sensor01. É uma mudança no firmware, no simulador e no coletor, e é uma pré-condição dos outros itens.  
-- [~] Gravar as fotos em fotos\_sensor. O schema existe e o coletor salva os JPEGs em disco, mas ainda não grava os registros na tabela. A classificação das fotos não entra aqui: ela é feita pela DAG de ingestão, na Fase 3\.
+- [~] Gravar as fotos em fotos\_sensor. Também é coletor e banco. A classificação das fotos não entra aqui: ela é feita pela DAG de ingestão, na Fase 3\.
 
 Fase 2 — Modelagem em paralelo (pode ser feita por outra parte do grupo durante a Fase 1\)  
 Dados e EDA (15%)
@@ -92,7 +92,7 @@ Ingestão:
 
 - [ ]  API de inferência (FastAPI) em api/:  
 - [x]  ~~Carrega o modelo do Model Registry do MLflow pelo nome, sem caminho de arquivo fixo.~~  
-- [x]  ~~POST /risco (bairro, data): busca a leitura do sensor no banco e devolve probabilidade, nível 0–3, nível medido e versão do modelo usada.~~  
+- [ ]  POST /risco (bairro, data): busca a leitura do sensor no banco e devolve probabilidade, nível 0–3, nível medido e versão do modelo usada.  
 - [x]  ~~POST /imagem (ou dentro de /risco): classificação da foto (lixo, água, normal), movida do dashboard para a API.~~  
 - [x]  ~~GET /saude (status do modelo, do banco e do broker), GET /metricas (métricas do modelo ativo) e GET /leituras (últimas leituras).~~  
 - [x]  ~~Validação de entrada (Pydantic), erros claros e documentação automática em /docs, que serve de demonstração.~~  
