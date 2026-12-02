@@ -3,9 +3,9 @@ Fase 1 — Núcleo de dados e infraestrutura (integração, parte 1\)
 - [x]  ~~Banco de dados (Postgres) no lugar do CSV, alimentado pelo coletor MQTT. Preservar os testes de test/test\_coletor.py.~~  
 - [x]  ~~docker-compose.yml inicial com Mosquitto, Postgres e coletor; depois crescer com os demais serviços. Criar Dockerfile e requirements.txt.~~  
 - [~]  Demonstrar a publicação MQTT e a persistência no banco (CC 1 da Ideação).  
-- [~] Tabela sensores (sensor, unidade, altura de montagem, alias do tópico) e coletor preenchendo unidade\_id e nivel\_agua\_cm.  
-- [ ] Unificar PLUVIA\_01 com sensor01. É uma mudança no firmware, no simulador e no coletor, e é uma pré-condição dos outros itens.  
-- [~] Gravar as fotos em fotos\_sensor. Também é coletor e banco. A classificação das fotos não entra aqui: ela é feita pela DAG de ingestão, na Fase 3\.
+- [x] ~~Tabela sensores (sensor, unidade, altura de montagem, alias do tópico) e coletor preenchendo unidade\_id e nivel\_agua\_cm.~~ Feito em `schema.sql` e `migrations/002_sensores.sql`. A tabela `unidades` nasce vazia: `api/importar_dataset.py` a popula e liga o sensor ao bairro de `PLUVIA_BAIRRO_SENSOR` (padrão Afogados). Falta incluir esse script no Compose.  
+- [x] ~~Unificar PLUVIA\_01 com sensor01.~~ Feito no banco: a tabela `sensores` casa o id do JSON com o do tópico e o coletor grava sempre o id canônico. O firmware continua publicando os dois nomes; não precisou regravar.  
+- [x] ~~Gravar as fotos em fotos\_sensor.~~ Feito (caminho relativo a `data/`). A classificação (`classe`, `confianca`) fica para a DAG de ingestão, na Fase 3.  
 
 Fase 2 — Modelagem em paralelo (pode ser feita por outra parte do grupo durante a Fase 1\)  
 Dados e EDA (15%)

@@ -30,11 +30,12 @@ class ColetorTest(unittest.TestCase):
                 coletor.on_message(None, None, SimpleNamespace(topic='pluvia/sensor01/leituras', payload=payload))
             executar = conectar.return_value.__enter__.return_value.execute
             self.assertEqual(executar.call_count, 2)
-            self.assertEqual(executar.call_args_list[0].args[1], ('x', 7.5))
-            self.assertEqual(executar.call_args_list[1].args[1], ('x', 8))
+            self.assertEqual([c.args[1]['distancia'] for c in executar.call_args_list], [7.5, 8])
+            self.assertTrue(all(c.args[1]['sensor'] == 'x' for c in executar.call_args_list))
 
     def test_camera_salva_binario_e_rejeita_payload_invalido(self):
-        with tempfile.TemporaryDirectory() as pasta, patch.object(coletor, 'PASTA_IMAGENS', Path(pasta)):
+        with tempfile.TemporaryDirectory() as pasta, patch.object(coletor, 'PASTA_IMAGENS', Path(pasta)), \
+                patch.object(coletor.psycopg, 'connect'):
             # Fixture de transporte: testa preservacao dos bytes, nao decodificacao JPEG.
             imagem = b'\xff\xd8\x00\x80\xff\xd9'
             for topico, payload in [('pluvia/sensor01/camera', imagem), ('pluvia/sensor01/camera', b'{}'), ('pluvia/../camera', imagem)]:
@@ -59,6 +60,40 @@ class ColetorTest(unittest.TestCase):
             coletor.on_message(None, None, msg)
             coletor.on_message(None, None, msg)
             self.assertEqual(conn.execute.call_count, 2)
+
+    def test_altura_vem_da_variavel_de_ambiente_e_so_vale_se_positiva(self):
+        for valor, esperado in [('30', 30.0), ('0', None), ('-5', None), ('abc', None)]:
+            with patch.dict(coletor.os.environ, {'PLUVIA_ALTURA_CM': valor}):
+                self.assertEqual(coletor._altura_padrao_cm(), esperado)
+        with patch.dict(coletor.os.environ, {}, clear=True):
+            self.assertIsNone(coletor._altura_padrao_cm())
+
+    def test_leitura_envia_altura_padrao_para_a_query(self):
+        with patch.object(coletor.psycopg, 'connect') as conectar, patch.dict(coletor.os.environ, {'PLUVIA_ALTURA_CM': '30'}):
+            coletor.on_message(None, None, SimpleNamespace(topic='pluvia/sensor01/leituras', payload=b'{"sensor_id":"PLUVIA_01","distancia_cm":12.5}'))
+            sql, params = conectar.return_value.__enter__.return_value.execute.call_args.args
+            self.assertIs(sql, coletor.SQL_LEITURA)
+            self.assertEqual(params, {'sensor': 'PLUVIA_01', 'distancia': 12.5, 'altura': 30.0})
+
+    def test_foto_e_registrada_com_caminho_relativo_a_data(self):
+        with tempfile.TemporaryDirectory() as raiz, patch.object(coletor.psycopg, 'connect') as conectar:
+            imagens = Path(raiz) / 'imagens'
+            with patch.object(coletor, 'PASTA_IMAGENS', imagens):
+                coletor.on_message(None, None, SimpleNamespace(topic='pluvia/sensor01/camera', payload=b'\xff\xd8\x00\xff\xd9'))
+            sql, params = conectar.return_value.__enter__.return_value.execute.call_args.args
+            self.assertIs(sql, coletor.SQL_FOTO)
+            self.assertEqual(params['sensor'], 'sensor01')
+            self.assertEqual(params['bytes'], 5)
+            self.assertRegex(params['caminho'], r'^imagens/sensor01/\d{8}_\d{6}_\d{6}\.jpg$')
+            self.assertTrue((Path(raiz) / params['caminho']).exists())
+
+    def test_falha_do_banco_ao_registrar_foto_mantem_o_arquivo(self):
+        with tempfile.TemporaryDirectory() as raiz, \
+                patch.object(coletor.psycopg, 'connect', side_effect=coletor.psycopg.OperationalError('fora')):
+            with patch.object(coletor, 'PASTA_IMAGENS', Path(raiz) / 'imagens'):
+                coletor.on_message(None, None, SimpleNamespace(topic='pluvia/sensor01/camera', payload=b'\xff\xd8\x00\xff\xd9'))
+            self.assertEqual(len(list(Path(raiz).rglob('*.jpg'))), 1)
+
 
 if __name__ == '__main__':
     unittest.main()

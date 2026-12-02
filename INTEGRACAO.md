@@ -1,6 +1,6 @@
 ﻿# Integração dos embarcados
 
-O ESP32-CAM lê o ultrassom e envia dados ao Mosquitto. O coletor assina os tópicos, valida as mensagens e grava as leituras no PostgreSQL; os JPEGs são salvos no volume compartilhado com o dashboard. A API e o ML têm fluxo próprio: o sensor não é feature do modelo histórico, e `src/alerta.py` ainda espera um CSV que o coletor atual não produz. Não há integração automática entre essa função e o coletor.
+O ESP32-CAM lê o ultrassom e envia dados ao Mosquitto. O coletor assina os tópicos, valida as mensagens e grava as leituras no PostgreSQL; os JPEGs são salvos no volume compartilhado com o dashboard e registrados em `fotos_sensor`. Cada leitura recebe o bairro (`unidade_id`) e o `nivel_agua_cm` a partir da tabela `sensores`. A API e o ML ainda têm fluxo próprio: o sensor não é feature do modelo histórico, e `src/alerta.py` ainda espera um CSV que o coletor atual não produz. A integração automática (DAG do Airflow e fusão na API) é a próxima etapa.
 
 ## Execução com Docker
 
@@ -15,9 +15,10 @@ O `schema.sql` completo é executado automaticamente apenas na criação de um v
 
 - `pluvia/<id>/leituras`: JSON UTF-8, por exemplo `{"sensor_id":"PLUVIA_01","distancia_cm":12.5}`. Distância numérica finita entre 2 e 400 cm. O timestamp é atribuído pelo PostgreSQL na recepção; não é o horário medido pela placa.
 - `pluvia/<id>/camera`: bytes JPEG, até 2 MiB; o identificador do tópico deve conter apenas letras ASCII, números, `_` ou `-`. O coletor verifica marcadores JPEG, sem decodificar a imagem.
-- O firmware atual publica nos tópicos `pluvia/sensor01/...`, mas o `sensor_id` do JSON é `PLUVIA_01`. No dashboard, selecione manualmente a câmera `sensor01` para esse sensor; a associação vale para a sessão. Unificar os identificadores exige planejar a transição do histórico.
+- O firmware publica nos tópicos `pluvia/sensor01/...` e o `sensor_id` do JSON é `PLUVIA_01`. A tabela `sensores` casa os dois (`sensor_id` e `alias_topico`): o coletor grava sempre o id canônico (`PLUVIA_01`) em `leituras_sensor` e `fotos_sensor`, aceitando qualquer um dos dois ids. O firmware não precisa ser regravado. Sensor não cadastrado continua sendo gravado, com o id recebido, sem bairro. As pastas de fotos seguem o id do tópico (`data/imagens/sensor01/`); no dashboard ainda é preciso selecionar a câmera `sensor01` manualmente.
+- `nivel_agua_cm` = altura de montagem − distância, com mínimo 0. A altura vem de `sensores.altura_montagem_cm` ou, se vazia, de `PLUVIA_ALTURA_CM`; sem nenhuma das duas fica NULL. `fotos_sensor.caminho` é relativo a `data/` (ex.: `imagens/sensor01/<data>.jpg`).
 - O broker local é anônimo e sem TLS; use apenas em rede controlada.
 
-A conexão MQTT é refeita pelo cliente e as assinaturas são solicitadas novamente em `on_connect`. As mensagens são recebidas em QoS 0; uma interrupção pode causar perda. O coletor registra a falha de banco e segue operando, mas descarta a leitura que falhou. Fotos não são registradas na tabela `fotos_sensor` pelo coletor atual. O estudo para recuperação está em `embarcado/ROBUSTEZ.md`.
+A conexão MQTT é refeita pelo cliente e as assinaturas são solicitadas novamente em `on_connect`. As mensagens são recebidas em QoS 0; uma interrupção pode causar perda. O coletor registra a falha de banco e segue operando, mas descarta a leitura que falhou. Se o banco falhar ao registrar uma foto, o arquivo é mantido em disco, mas fica sem linha em `fotos_sensor`. O estudo para recuperação está em `embarcado/ROBUSTEZ.md`.
 
 O dashboard calcula nível a partir da altura configurada e pode analisar fotos opcionalmente. A previsão por bairro é separada e não usa leituras do sensor. Os limites de alerta precisam de calibração real.
