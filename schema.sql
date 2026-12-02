@@ -112,6 +112,19 @@ CREATE TABLE previsoes (
   modelo_versao text
 );
 
+CREATE TABLE sensores (                            -- cadastro dos sensores: liga o id do JSON ao id do topico MQTT e ao bairro
+  sensor_id          text PRIMARY KEY,             -- id enviado no JSON (ex.: PLUVIA_01); e o id gravado nas leituras e fotos
+  alias_topico       text UNIQUE,                  -- id usado no topico pluvia/<alias>/... (ex.: sensor01)
+  unidade_id         int REFERENCES unidades,      -- bairro monitorado; NULL ate a tabela unidades ser populada (api/importar_dataset.py)
+  altura_montagem_cm real CHECK (altura_montagem_cm > 0),  -- NULL: usa PLUVIA_ALTURA_CM do coletor
+  descricao          text
+);
+INSERT INTO sensores (sensor_id, alias_topico, descricao) VALUES
+  ('PLUVIA_01',   'sensor01',    'ESP32-CAM do ponto de demonstracao (firmware: topico sensor01, JSON PLUVIA_01)'),
+  ('simulador01', 'simulador01', 'Simulador MQTT (embarcado/simulador.py, padrao)'),
+  ('demo',        'demo',        'Simulador MQTT usado nos exemplos do README')
+ON CONFLICT DO NOTHING;
+
 CREATE TABLE leituras_sensor (                     -- ESP32-CAM via MQTT (embarcado/coletor.py)
   leitura_id    bigserial PRIMARY KEY,
   sensor_id     text NOT NULL,
@@ -125,11 +138,14 @@ CREATE TABLE fotos_sensor (                        -- JPEG da ESP32-CAM (topico 
   foto_id       bigserial PRIMARY KEY,
   sensor_id     text NOT NULL,
   ts_utc        timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  caminho       text NOT NULL,
-  bytes         int NOT NULL
+  caminho       text NOT NULL,                     -- relativo a data/ do coletor (ex.: imagens/sensor01/20261201_101500_000000.jpg)
+  bytes         int NOT NULL,
+  classe        text,                              -- lixo | agua | normal | fora; preenchido pela DAG de ingestao
+  confianca     real CHECK (confianca BETWEEN 0 AND 1)
 );
 
 CREATE INDEX IF NOT EXISTS leituras_sensor_ts_idx ON leituras_sensor (ts_utc DESC, leitura_id DESC);
+CREATE INDEX IF NOT EXISTS fotos_sensor_ts_idx ON fotos_sensor (sensor_id, ts_utc DESC);
 
 -- ================================================================ VIEWS (dataset de ML)
 -- Dia local = America/Recife (UTC-3, sem horario de verao).

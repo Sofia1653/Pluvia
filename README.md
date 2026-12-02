@@ -22,7 +22,7 @@ O mapa completo de pastas está em [`docs/estrutura.md`](docs/estrutura.md). O p
 | `applications/dashboard/` | Dashboard Streamlit com nível da água e análise das fotos por IA |
 | `schematics/` | Esquemático das ligações |
 | `docs/` | Guia de montagem, gravação e solução de problemas; diagrama da arquitetura |
-| `test/test_coletor.py` | Testes do coletor |
+| `embarcado/test_coletor.py`, `tests/` | Testes do coletor, do modelo, do alerta e do dashboard |
 
 ## Como rodar
 
@@ -39,7 +39,7 @@ O mapa completo de pastas está em [`docs/estrutura.md`](docs/estrutura.md). O p
 7. Dashboard: `pip install -r applications/dashboard/requirements.txt`, configure a mesma `PLUVIA_DB_URL` no terminal e execute
    `streamlit run applications/dashboard/app.py`.
 
-As leituras novas ficam no banco; o CSV antigo nao e importado automaticamente. As imagens continuam em disco.
+As leituras novas ficam no banco; o CSV antigo nao e importado automaticamente. As imagens ficam em disco e cada uma e registrada em `fotos_sensor`. A tabela `unidades` nasce vazia: depois de subir o banco, rode `python api/importar_dataset.py` (com `PLUVIA_DB_URL`) para carregar o dataset historico, cadastrar os bairros e ligar o sensor ao bairro de `PLUVIA_BAIRRO_SENSOR`.
 Se o banco ficar indisponivel, a leitura que falhar sera informada no log e nao sera reenviada; o coletor
 continua tentando salvar as proximas mensagens. Para testar: `python -m unittest discover -s test -v`.
 
