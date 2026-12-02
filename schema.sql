@@ -116,18 +116,20 @@ CREATE TABLE leituras_sensor (                     -- ESP32-CAM via MQTT (embarc
   leitura_id    bigserial PRIMARY KEY,
   sensor_id     text NOT NULL,
   unidade_id    int REFERENCES unidades,
-  ts_utc        timestamptz NOT NULL,
-  distancia_cm  real,                              -- leitura bruta do ultrassom (2-400 cm)
+  ts_utc        timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  distancia_cm  real NOT NULL CHECK (distancia_cm BETWEEN 2 AND 400),                              -- leitura bruta do ultrassom (2-400 cm)
   nivel_agua_cm real                               -- altura de montagem - distancia medida
 );
 
 CREATE TABLE fotos_sensor (                        -- JPEG da ESP32-CAM (topico pluvia/<id>/camera); aqui so o caminho
   foto_id       bigserial PRIMARY KEY,
   sensor_id     text NOT NULL,
-  ts_utc        timestamptz NOT NULL,
+  ts_utc        timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP,
   caminho       text NOT NULL,
   bytes         int NOT NULL
 );
+
+CREATE INDEX IF NOT EXISTS leituras_sensor_ts_idx ON leituras_sensor (ts_utc DESC, leitura_id DESC);
 
 -- ================================================================ VIEWS (dataset de ML)
 -- Dia local = America/Recife (UTC-3, sem horario de verao).

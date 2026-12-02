@@ -2,10 +2,10 @@ Fase 1 — Núcleo de dados e infraestrutura (integração, parte 1\)
 
 - [x]  ~~Banco de dados (Postgres) no lugar do CSV, alimentado pelo coletor MQTT. Preservar os testes de test/test\_coletor.py.~~  
 - [x]  ~~docker-compose.yml inicial com Mosquitto, Postgres e coletor; depois crescer com os demais serviços. Criar Dockerfile e requirements.txt.~~  
-- [ ]  Demonstrar a publicação MQTT e a persistência no banco (CC 1 da Ideação).  
-- [ ] Tabela sensores (sensor, unidade, altura de montagem, alias do tópico) e coletor preenchendo unidade\_id e nivel\_agua\_cm.  
+- [~]  Demonstrar a publicação MQTT e a persistência no banco (CC 1 da Ideação).  
+- [~] Tabela sensores (sensor, unidade, altura de montagem, alias do tópico) e coletor preenchendo unidade\_id e nivel\_agua\_cm.  
 - [ ] Unificar PLUVIA\_01 com sensor01. É uma mudança no firmware, no simulador e no coletor, e é uma pré-condição dos outros itens.  
-- [ ] Gravar as fotos em fotos\_sensor. Também é coletor e banco. A classificação das fotos não entra aqui: ela é feita pela DAG de ingestão, na Fase 3\.
+- [~] Gravar as fotos em fotos\_sensor. Também é coletor e banco. A classificação das fotos não entra aqui: ela é feita pela DAG de ingestão, na Fase 3\.
 
 Fase 2 — Modelagem em paralelo (pode ser feita por outra parte do grupo durante a Fase 1\)  
 Dados e EDA (15%)
@@ -14,7 +14,7 @@ Dados e EDA (15%)
 - [x]  ~~Estatísticas descritivas em tabela (média, desvio, mínimo, máximo, quartis, % de ausentes por coluna) e a proporção de positivos (evento raro: dizer o desbalanceamento em número).~~  
 - [x]  ~~Tratamento de dados com justificativa por decisão, uma frase cada: ausentes (por que dias\_desde\_ultimo\_alag fica vazia e como foi imputada), normalização (necessária para KNN e MLP, desnecessária para árvores), encoding de bairro e regional (one-hot ou target encoding, e o risco de vazamento), colunas removidas por vazamento (n\_registros\_alag\*).~~  
 - [x]  ~~No mínimo 5 visualizações, cada uma com um parágrafo de interpretação ("o que mostra" e "o que isso significa para o modelo"). Sugestão: taxa de alagamento por faixa de chuva; ocorrências por mês ou ano; alagamentos por bairro; ausentes por coluna; correlação entre variáveis de chuva e maré; distribuição do nível do sensor.~~  
-- [ ]  Preparação reproduzível: a função de limpeza é a mesma no notebook e na DAG do Airflow, importada de src/, para não divergir.  
+- [~]  Preparação reproduzível: `src/preparacao.py` é usado pelo notebook, mas a DAG de preparação ainda não foi implementada.  
 - [x] ~~Métricas e protocolo (definir ANTES de treinar, a especificação pede "métricas previamente definidas")~~  
 - [x]  ~~Escolher e justificar as métricas para evento raro: PR-AUC, recall nos top 1% e F1 da~~   
 - [ ] classe positiva, não acurácia. Escrever isso numa seção "Protocolo" do notebook.
@@ -103,14 +103,14 @@ Ingestão:
       Dashboard (Streamlit)
 
 - [x]  ~~Dashboard (Streamlit, bloco "Funcionalidade do dashboard" e 15 pts do Embarcados). Hoje ele lê arquivos do coletor; precisa passar a consumir a API e o banco. Deve ter, cada um verificável na demonstração:~~  
-- [ ]  Interatividade: seletor de bairro e de ponto, intervalo de datas e atualização automática; ajuste dos limiares na barra lateral (já existe a altura do sensor).  
-- [ ]  Dados da infraestrutura em tempo real: nível da água atual e série temporal do sensor, última foto com a classificação, vindos do banco ou da API (não de arquivo).  
-- [ ]  Indicadores (KPIs): nível atual, status do ponto (0–3), máximo do dia, tempo desde a última leitura, contagem de alertas.  
+- [~]  Interatividade: há seletor de sensor, intervalo de datas, atualização automática e ajuste dos limiares; ainda falta seletor de bairro separado.  
+- [~]  Dados da infraestrutura em tempo real: nível atual e série temporal vêm do banco; a foto/classificação ainda vêm de arquivos locais.  
+- [~]  Indicadores (KPIs): há nível atual, status do ponto, máximo do dia e tempo desde a última leitura; ainda falta contagem de alertas.  
 - [ ]  Previsões/inferências do modelo: risco por bairro e dia, com o nível de risco em cores e histórico das previsões gravadas pela DAG.  
 - [ ]  Métricas do modelo: PR-AUC, recall, matriz de confusão e versão do modelo em produção, lidas da API ou do MLflow.  
 - [ ]  Monitoramento do funcionamento em tempo de execução: status do broker, do coletor, da API, do Airflow e do MLflow (verde ou vermelho); "última mensagem recebida há X s"; alerta se o sensor parar de enviar; última execução da DAG com sucesso.  
 - [ ]  Métricas do Projeto 6 (exigido pela especificação): mapa ou tabela do ponto monitorado e a relação entre o nível do sensor, a imagem e o risco do modelo.  
-- [ ]  Mostrar o que acontece quando a API ou o banco estão fora (mensagem em vez de erro de tela).
+- [x]  ~~Mostrar o que acontece quando a API ou o banco estão fora (mensagem em vez de erro de tela).~~ O dashboard trata a indisponibilidade do banco com mensagem; a API ainda não é consumida pelo dashboard.
 
 
       Docker
@@ -123,32 +123,25 @@ Ingestão:
 - [ ]  Testar do zero numa máquina diferente (clonar e rodar) antes de entregar.  
 - [ ]  Teste ponta a ponta: sensor → MQTT → banco → Airflow → API → dashboard.  
 - [x]  ~~Simulador do sensor (script que publica leituras e fotos de teste no MQTT): para o plano B da apresentação e para testes quando o hardware não estiver disponível. A especificação aceita embarcado "físico ou simulado".~~  
-- [ ]  Robustez do coletor e do firmware: reconexão automática ao broker, tratamento de leitura inválida e comportamento com Wi-Fi fora do ar.
+- [~]  Robustez do coletor e do firmware: reconexão automática ao broker, tratamento de leitura inválida e comportamento com Wi-Fi fora do ar estão implementados e testados em unidade; falta validação física e ponta a ponta.
 
-Fase 4 — Hardware e extras (pode correr junto com a Fase 3\)
-
-- [ ]  Divisor de tensão (2 kΩ) no Echo do HC-SR04.  
-- [ ]  LED RGB do kit como indicador de nível (atuador).  
-- [ ]  Verificar uso explícito de FreeRTOS (tarefas) no firmware.  
-- [ ]  Bônus (até 10 pts): alertas por e-mail ou Telegram nos níveis Alerta/Crítico; comunicação em IPv6.
-
-Fase 5 — Documentação e relatórios (começar a escrever na Fase 4; fechar até 03/12)
+Fase 4 — Documentação e relatórios (começar a escrever na Fase 4; fechar até 03/12)
 
 - [ ]  README (exigido pelas duas disciplinas):  
 - [ ]  Nome e sobrenome de cada integrante com o @ do GitHub (hoje só os nomes).  
 - [ ]  Nome da solução e descrição breve.  
 - [ ]  Link do Google Sites do projeto (a especificação de AM exige).  
-- [ ]  Instruções detalhadas de compilar e executar: pré-requisitos, cp .env.example .env, docker compose up, endereços de cada serviço (dashboard, Airflow, MLflow, API /docs), como gravar o firmware e como rodar o simulador.  
-- [ ]  Requisitos de hardware e lista do kit; tabela de tópicos MQTT (já existe, manter atualizada com a câmera).  
+- [x]  ~~Instruções detalhadas de compilar e executar: pré-requisitos, cp .env.example .env, docker compose up, endereços de cada serviço (dashboard, Airflow, MLflow, API /docs), como gravar o firmware e como rodar o simulador.~~  
+- [x]  ~~Requisitos de hardware e lista do kit; tabela de tópicos MQTT (já existe, manter atualizada com a câmera).~~  
 - [ ]  Atualizar docs/arquitetura\_pluvia.png e o esquemático para incluir banco, Airflow, MLflow e API, e a câmera, se ainda não constar.  
 - [ ]  Relatório SBC (AM) em reports/, no template sem alterar margens, fonte ou colunas (fora do formato \= nota 0 em Comunicação). Seções: resumo, introdução, trabalhos relacionados, dados e EDA, metodologia (validação e métricas), modelagem e resultados, MLOps e arquitetura, resultados da integração, limitações e conclusão. Incluir limitações, entre elas que o dataset histórico (2014–2021) não tem nível medido, que a classificação de imagem é zero-shot ou treinada com poucas fotos, e como trabalho futuro validar o risco previsto contra o sensor.  
 - [ ]  Relatório CSBC/ABNT2 (Embarcados) em docs/, como Projeto\_Embarcados\_GrupoX.pdf: introdução, metodologia, resultados, códigos em apêndice. Conteúdo: hardware e ligações, firmware, fluxo MQTT, testes de bancada, problemas encontrados (brownout, SD e IO14/15) e dashboard.  
 - [ ]  Referências (artigos, dados da Prefeitura/APAC/Defesa Civil) nos dois relatórios, e a fonte de cada base em csv/fontes\_de\_dados.csv.  
 - [ ]  Declaração de uso de IA no relatório do Embarcados, no texto exato do PDF (IA só para revisão de texto). Os dois relatórios são PDFs separados.  
-- [ ]  Conferir a estrutura de pastas final: itens ausentes por diretório reduzem a nota de GitHub.  
+- [~]  Conferir a estrutura de pastas final: a estrutura está documentada em `docs/estrutura.md`, mas ainda faltam relatórios e alguns artefatos finais.  
 - [ ]  Conferir se há commits de vários integrantes.
 
-Fase 6 — Fechamento (03/12 a 12/12)
+Fase 5 — Fechamento (03/12 a 12/12)
 
 - [ ]  03/12, até 23h59: entregar o relatório PDF e o link do repositório no Google Classroom.  
 - [ ]  Ensaiar a demonstração ao vivo e ter um plano B (vídeo ou capturas) caso o Wi-Fi do local falhe. Projeto que não funciona na apresentação perde 50% de "Funcionamento".  
@@ -161,3 +154,4 @@ Extras necessários
 
 - [ ]  Decidir com o grupo: uma estrutura de pastas para as duas disciplinas e onde fica o código de ML (este repositório ou pluvia-ml). Sugestão: manter applications/, schematics/ e docs/; mover src/main.cpp para esp32-esp8266/ (serve como embedded/ da AM); adicionar dags/, api/, notebooks/, mlruns/, reports/.  
 - [ ]  Confirmar com o professor de AM: prazo e uso de modelo extra, se houver.
+

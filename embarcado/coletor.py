@@ -1,5 +1,4 @@
-import csv
-import json
+﻿import json
 import logging
 import math
 import os
@@ -7,21 +6,18 @@ from datetime import datetime
 from pathlib import Path
 
 import paho.mqtt.client as mqtt
+import psycopg
 
-import armazenamento
-
-ARQUIVO = Path(__file__).resolve().parent / "dados" / "leituras.csv"
 TOPICO = "pluvia/+/leituras"
 TOPICO_CAMERA = "pluvia/+/camera"
-PASTA_IMAGENS = ARQUIVO.parent / "imagens"
+PASTA_IMAGENS = Path(__file__).resolve().parent.parent / "data" / "imagens"
+DB_URL = os.environ.get("PLUVIA_DB_URL")
 # IP do computador que roda o Mosquitto no Docker (o mesmo MQTT_BROKER do secrets.h).
 # Nao use 127.0.0.1/localhost: num PC com Mosquitto instalado no Windows,
 # o coletor conecta nesse outro broker e nao recebe nada da ESP.
 # Para trocar sem editar o arquivo: defina a variavel de ambiente PLUVIA_BROKER.
 BROKER = os.environ.get("PLUVIA_BROKER", "192.168.100.10")
-PORTA = 1883
-BANCO = armazenamento.Banco()
-ALTURA_CM = armazenamento.altura_montagem_cm()
+PORTA = int(os.environ.get("PLUVIA_BROKER_PORTA", "1883"))
 
 
 def on_connect(client, userdata, flags, reason_code, properties):
@@ -38,6 +34,11 @@ def on_connect(client, userdata, flags, reason_code, properties):
 
 def on_connect_fail(client, userdata):
     print(f"Nao foi possivel conectar a {BROKER}:{PORTA}. Tentando novamente.")
+
+
+def on_disconnect(client, userdata, disconnect_flags, reason_code, properties):
+    if reason_code != 0:
+        logging.warning("Conexao MQTT interrompida (%s); tentando reconectar", reason_code)
 
 
 def on_message(client, userdata, msg):
@@ -63,19 +64,16 @@ def on_message(client, userdata, msg):
         print(f"Mensagem ignorada em {msg.topic}: {erro}")
         return
 
-    ts = datetime.now().isoformat(timespec="seconds")
     try:
-        ARQUIVO.parent.mkdir(parents=True, exist_ok=True)
-        with open(ARQUIVO, "a", newline="", encoding="utf-8") as f:
-            w = csv.writer(f)
-            if f.tell() == 0:
-                w.writerow(["timestamp", "sensor_id", "distancia_cm"])
-            w.writerow([ts, sensor_id, distancia])
-    except OSError as erro:
-        print(f"Erro ao salvar leitura em {ARQUIVO}: {erro}")
+        with psycopg.connect(DB_URL, connect_timeout=3) as conn:
+            conn.execute(
+                "INSERT INTO leituras_sensor (sensor_id, distancia_cm) VALUES (%s, %s)",
+                (sensor_id, distancia),
+            )
+    except psycopg.Error as erro:
+        logging.error("Erro ao salvar leitura no PostgreSQL: %s", erro)
         return
-    BANCO.gravar_leitura(sensor_id, distancia, altura_cm=ALTURA_CM)
-    print(ts, dados)
+    print(datetime.now().isoformat(timespec="seconds"), dados)
 
 
 def salvar_imagem(msg):
@@ -95,7 +93,6 @@ def salvar_imagem(msg):
         pasta.mkdir(parents=True, exist_ok=True)
         destino = pasta / (datetime.now().strftime("%Y%m%d_%H%M%S_%f") + ".jpg")
         destino.write_bytes(msg.payload)
-        BANCO.gravar_foto(sensor, destino, len(msg.payload))
         print(f"Foto salva: {destino} ({len(msg.payload)} bytes)")
     except OSError as erro:
         print(f"Erro ao salvar foto: {erro}")
@@ -103,14 +100,17 @@ def salvar_imagem(msg):
 
 def main():
     logging.basicConfig(level=logging.WARNING)
+    if not DB_URL:
+        raise RuntimeError("Configure PLUVIA_DB_URL para conectar ao PostgreSQL")
     client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
     client.enable_logger()
     client.on_connect = on_connect
     client.on_connect_fail = on_connect_fail
+    client.on_disconnect = on_disconnect
     client.on_message = on_message
     client.reconnect_delay_set(min_delay=1, max_delay=30)
     try:
-        print(f"Conectando a {BROKER}:{PORTA}. CSV: {ARQUIVO}")
+        print(f"Conectando a {BROKER}:{PORTA}. Armazenamento: PostgreSQL")
         client.connect_async(BROKER, PORTA)
         client.loop_forever(retry_first_connection=True)
     except KeyboardInterrupt:

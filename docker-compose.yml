@@ -72,11 +72,12 @@ services:
       context: .
       dockerfile: embarcado/Dockerfile
     environment:
-      PLUVIA_BROKER: mosquitto
+      PLUVIA_BROKER: ${PLUVIA_BROKER:-mosquitto}
+      PLUVIA_BROKER_PORTA: ${PLUVIA_BROKER_PORTA:-1883}
       PLUVIA_DB_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres/${POSTGRES_DB}
       PLUVIA_ALTURA_CM: ${PLUVIA_ALTURA_CM:-30}
     volumes:
-      - dados_embarcado:/app/embarcado/dados      # leituras.csv e imagens/, compartilhado com o dashboard
+      - dados_embarcado:/app/data      # leituras.csv e imagens/, compartilhado com o dashboard
     depends_on:
       mosquitto:
         condition: service_healthy
@@ -91,7 +92,8 @@ services:
       dockerfile: embarcado/Dockerfile
     command: ["python", "embarcado/simulador.py"]
     environment:
-      PLUVIA_BROKER: mosquitto
+      PLUVIA_BROKER: ${PLUVIA_BROKER:-mosquitto}
+      PLUVIA_BROKER_PORTA: ${PLUVIA_BROKER_PORTA:-1883}
       PLUVIA_ALTURA_CM: ${PLUVIA_ALTURA_CM:-30}
     depends_on:
       mosquitto:
@@ -123,9 +125,10 @@ services:
       dockerfile: api/Dockerfile
     environment:
       PLUVIA_DB_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres/${POSTGRES_DB}
-      PLUVIA_BROKER: mosquitto
+      PLUVIA_BROKER: ${PLUVIA_BROKER:-mosquitto}
+      PLUVIA_BROKER_PORTA: ${PLUVIA_BROKER_PORTA:-1883}
       MLFLOW_TRACKING_URI: http://mlflow:5000
-    
+
     volumes:
       - ./mlruns:/app/mlruns
       - ./csv:/app/csv:ro
@@ -147,10 +150,12 @@ services:
     build:
       context: .
       dockerfile: applications/dashboard/Dockerfile
+    environment:
+      PLUVIA_DB_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres/${POSTGRES_DB}
     ports:
       - "8501:8501"
     volumes:
-      - dados_embarcado:/app/embarcado/dados
+      - dados_embarcado:/app/data
     depends_on:
       - coletor
       - api

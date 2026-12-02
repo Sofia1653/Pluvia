@@ -9,12 +9,16 @@ coletor e o dashboard. O modelo de risco por bairro fica em [pluvia-ml](https://
 
 ## Estrutura
 
+O mapa completo de pastas está em [`docs/estrutura.md`](docs/estrutura.md). O protótipo visual independente fica em `frontend/`; o dashboard operacional continua em `applications/dashboard/`.
+
 | Caminho | Conteúdo |
 |---|---|
-| `platformio.ini`, `src/main.cpp` | Firmware da ESP32-CAM (sensor + câmera + MQTT) |
+| `embarcado/firmware/` | Firmware da ESP32-CAM (sensor + câmera + MQTT) |
 | `src/teste_camera.cpp` | Teste isolado da câmera (foto no navegador, sem MQTT) |
-| `include/secrets.example.h` | Modelo de configuração de rede (copiar para `secrets.h`, que não vai para o Git) |
-| `src/coletor.py` | Assina o broker e salva leituras (`leituras.csv`) e fotos (`data/imagens/`) |
+| `embarcado/firmware/include/secrets.example.h` | Modelo de configuração de rede do firmware |
+| `embarcado/coletor.py` | Assina o broker e salva leituras no PostgreSQL e fotos em `data/imagens/` |
+| `embarcado/simulador.py` | Simula a ESP32 publicando leituras e, opcionalmente, uma foto via MQTT |
+| `frontend/` | Protótipo visual independente, sem broker ou hardware |
 | `applications/dashboard/` | Dashboard Streamlit com nível da água e análise das fotos por IA |
 | `schematics/` | Esquemático das ligações |
 | `docs/` | Guia de montagem, gravação e solução de problemas; diagrama da arquitetura |
@@ -22,13 +26,49 @@ coletor e o dashboard. O modelo de risco por bairro fica em [pluvia-ml](https://
 
 ## Como rodar
 
-1. Crie `include/secrets.h` a partir do exemplo, com a rede Wi-Fi (2,4 GHz) e o IP do computador do broker.
+1. Crie `embarcado/firmware/include/secrets.h` a partir do exemplo, com a rede Wi-Fi (2,4 GHz) e o IP do computador do broker.
 2. Grave o firmware com o PlatformIO (ambiente `esp32cam`; veja o passo a passo em `docs/guia_montagem.md`).
 3. Broker: `docker run -d --name mosquitto -p 1883:1883 eclipse-mosquitto mosquitto -c /mosquitto-no-auth.conf`
    (depois, só `docker start mosquitto`). No Windows, libere a porta 1883 no firewall (comando no guia).
-4. Coletor: `python src/coletor.py` (outro computador: defina `PLUVIA_BROKER` com o IP dele).
-5. Dashboard: `pip install -r applications/dashboard/requirements.txt` e
+4. Banco: copie `.env.example` para `.env`, escolha uma senha e execute `docker compose up -d postgres`.
+   A tabela e criada automaticamente na primeira inicializacao do volume.
+5. Instale as dependencias com `pip install -r requirements.txt`. Configure `PLUVIA_DB_URL`
+   para `postgresql://pluvia:SENHA@localhost:5432/pluvia`, usando a senha escolhida (caracteres especiais
+   na URL devem ser codificados). No PowerShell: `$env:PLUVIA_DB_URL = 'postgresql://pluvia:SENHA@localhost:5432/pluvia'`.
+6. Coletor: `python embarcado/coletor.py` (outro computador: defina `PLUVIA_BROKER` com o IP dele).
+7. Dashboard: `pip install -r applications/dashboard/requirements.txt`, configure a mesma `PLUVIA_DB_URL` no terminal e execute
    `streamlit run applications/dashboard/app.py`.
+
+As leituras novas ficam no banco; o CSV antigo nao e importado automaticamente. As imagens continuam em disco.
+Se o banco ficar indisponivel, a leitura que falhar sera informada no log e nao sera reenviada; o coletor
+continua tentando salvar as proximas mensagens. Para testar: `python -m unittest discover -s test -v`.
+
+## Simulacao e teste de integracao
+
+Com o broker e o banco iniciados e o coletor conectado, execute em outro terminal:
+
+```powershell
+python src/simulador.py --broker 127.0.0.1 --sensor simulador01 --distancia 20
+```
+
+O simulador envia uma leitura a cada dois segundos ate Ctrl+C. Para uma demonstracao curta, acrescente
+`--quantidade 5`; para enviar uma imagem JPEG existente, acrescente `--foto caminho/para/foto.jpg`.
+Use `--intervalo` e `--porta` para mudar a frequencia e a porta do broker. As leituras simuladas ficam
+no banco identificadas pelo nome do sensor, e as fotos sao salvas pelo coletor na pasta desse sensor.
+
+O teste automatizado usa broker e PostgreSQL reais com `schema.sql` ja aplicado. Em um banco de teste,
+configure no PowerShell e execute:
+
+```powershell
+$env:PLUVIA_TEST_DB_URL = 'postgresql://pluvia:SENHA@localhost:5432/pluvia'
+$env:PLUVIA_TEST_BROKER = '127.0.0.1'
+python -m unittest discover -s test -v
+```
+
+Se necessario, defina `PLUVIA_TEST_BROKER_PORTA`. O teste cria um identificador de sensor exclusivo e
+remove suas leituras ao terminar. Sem `PLUVIA_TEST_DB_URL`, somente esse teste de integracao e pulado.
+Ele usa as funcoes reais do coletor, mas nao exige um processo separado do coletor. Para a demonstracao
+manual, execute o coletor e o simulador em terminais separados.
 
 ## Tópicos MQTT
 
