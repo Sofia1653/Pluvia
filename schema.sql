@@ -144,6 +144,22 @@ CREATE TABLE fotos_sensor (                        -- JPEG da ESP32-CAM (topico 
   confianca     real CHECK (confianca BETWEEN 0 AND 1)
 );
 
+CREATE TABLE sensor_dia (                          -- agregado diario do sensor (DAG pluvia_ingestao); dia local America/Recife
+  sensor_id          text NOT NULL,
+  dia                date NOT NULL,
+  unidade_id         int REFERENCES unidades,
+  n_leituras         int NOT NULL DEFAULT 0,
+  nivel_max_cm       real,                           -- nivel_agua_cm: maximo, media e mediana do dia (a mediana filtra ruido do ultrassom)
+  nivel_medio_cm     real,
+  nivel_mediano_cm   real,
+  n_fotos            int NOT NULL DEFAULT 0,
+  n_fotos_classif    int NOT NULL DEFAULT 0,         -- fotos ja classificadas (denominador das fracoes)
+  n_fotos_lixo       int NOT NULL DEFAULT 0,
+  n_fotos_agua       int NOT NULL DEFAULT 0,
+  atualizado_em      timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (sensor_id, dia)
+);
+
 CREATE INDEX IF NOT EXISTS leituras_sensor_ts_idx ON leituras_sensor (ts_utc DESC, leitura_id DESC);
 CREATE INDEX IF NOT EXISTS fotos_sensor_ts_idx ON fotos_sensor (sensor_id, ts_utc DESC);
 
