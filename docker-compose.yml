@@ -23,9 +23,12 @@ x-airflow: &airflow
     PYTHONPATH: /opt/airflow/pluvia/src
     PLUVIA_DB_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres/${POSTGRES_DB}
     MLFLOW_TRACKING_URI: http://mlflow:5000
+    PLUVIA_API_URL: http://api:8000          # a DAG de ingestao classifica as fotos pela API
+    PLUVIA_DADOS_DIR: /opt/airflow/data
     TZ: America/Recife
   volumes:
     - ./dags:/opt/airflow/dags
+    - dados_embarcado:/opt/airflow/data:ro   # fotos gravadas pelo coletor
     - ./src:/opt/airflow/pluvia/src:ro
     - airflow_logs:/opt/airflow/logs
   depends_on: &airflow-depends
@@ -56,7 +59,7 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:?defina no .env}
       TZ: America/Recife
     ports:
-      - "5432:5432"
+      - "${POSTGRES_PORTA:-5432}:5432"   # porta no seu computador; mude no .env se a 5432 ja estiver em uso
     volumes:
       - pg_dados:/var/lib/postgresql/data
       - ./schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro   # so roda na primeira vez (volume vazio)
