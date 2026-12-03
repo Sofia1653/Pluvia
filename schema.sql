@@ -109,8 +109,14 @@ CREATE TABLE previsoes (
   rotulo        text NOT NULL CHECK (rotulo IN ('amplo','estrito')),
   probabilidade real CHECK (probabilidade BETWEEN 0 AND 1),
   nivel_risco   smallint CHECK (nivel_risco BETWEEN 0 AND 3),
-  modelo_versao text
+  modelo_versao text,
+  cenario       text NOT NULL DEFAULT 'real',      -- real | chuva_moderada | chuva_forte (demonstracao)
+  modelo_nome   text,                              -- nome no Model Registry (ex.: risco_alagamento_cenario_B)
+  run_id        text,                              -- execucao da DAG que gerou; retentativas atualizam em vez de duplicar
+  features      jsonb                              -- entradas usadas (auditoria)
 );
+CREATE UNIQUE INDEX previsoes_run_idx ON previsoes (run_id, unidade_id, rotulo, modelo_nome, cenario);
+CREATE INDEX previsoes_alvo_idx ON previsoes (data_alvo, unidade_id, gerada_em DESC);
 
 CREATE TABLE sensores (                            -- cadastro dos sensores: liga o id do JSON ao id do topico MQTT e ao bairro
   sensor_id          text PRIMARY KEY,             -- id enviado no JSON (ex.: PLUVIA_01); e o id gravado nas leituras e fotos

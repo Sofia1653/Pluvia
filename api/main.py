@@ -5,7 +5,7 @@ import socket
 import urllib.request
 import logging
 from datetime import datetime, date
-from typing import Optional
+from typing import Any, Literal, Optional
 from functools import lru_cache
 from io import BytesIO
 
@@ -28,6 +28,10 @@ MLFLOW_URI = os.environ.get("MLFLOW_TRACKING_URI", "http://mlflow:5000")
 
 MODEL_NAME = os.environ.get("PLUVIA_MODEL_NAME", "risco_alagamento")
 MODEL_ALIAS = os.environ.get("PLUVIA_MODEL_ALIAS", "campeao")
+# cenario A usa a chuva do proprio dia; cenario B so os acumulados (ver notebooks/02_modelagem_mlflow.ipynb)
+MODEL_NAME_B = os.environ.get("PLUVIA_MODEL_NAME_B", "risco_alagamento_cenario_B")
+MODELOS_POR_CENARIO = {"A": MODEL_NAME, "B": MODEL_NAME_B}
+LIMITE_LOTE = 500
 
 LIMITE_IMAGEM = 10 * 1024 * 1024
 
@@ -75,6 +79,24 @@ class RiscoResponse(BaseModel):
     versao: str
 
 
+class LoteRequest(BaseModel):
+    cenario_modelo: Literal["A", "B"] = "B"
+    linhas: list[dict[str, Any]] = Field(min_length=1, max_length=LIMITE_LOTE)
+
+
+class ResultadoLote(BaseModel):
+    bairro: str
+    probabilidade: float = Field(ge=0, le=1)
+    nivel_risco: int = Field(ge=0, le=3)
+
+
+class LoteResponse(BaseModel):
+    cenario_modelo: str
+    modelo: str
+    versao: str
+    resultados: list[ResultadoLote]
+
+
 class ImagemResponse(BaseModel):
     classe: str
     rotulo: str
@@ -109,7 +131,7 @@ def _mlflow():
         resposta.read()
 
 
-@lru_cache(maxsize=1)
+@lru_cache(maxsize=4)          # os cenarios A e B alternam; com 1 vaga um descarregaria o outro
 def carregar_modelo(nome, versao):
     return mlflow.sklearn.load_model(
         f"models:/{nome}/{versao}"
@@ -350,6 +372,68 @@ def risco(requisicao: RiscoRequest):
             status_code=503,
             detail="Nao foi possivel realizar a previsao"
         )
+
+
+@app.post(
+    "/previsao/lote",
+    response_model=LoteResponse,
+    summary="Previsao de risco para varias linhas ja montadas (usado pela DAG de inferencia)"
+)
+def previsao_lote(requisicao: LoteRequest):
+    nome = MODELOS_POR_CENARIO[requisicao.cenario_modelo]
+
+    try:
+        versao = client.get_model_version_by_alias(nome, MODEL_ALIAS)
+        modelo = carregar_modelo(nome, versao.version)
+    except Exception:
+        logger.exception("Erro ao carregar o modelo %s", nome)
+
+        raise HTTPException(
+            status_code=503,
+            detail=f"Modelo {nome} indisponivel"
+        )
+
+    obrigatorias = ["bairro"] + list(modelo.features)
+    faltando = sorted({c for linha in requisicao.linhas for c in obrigatorias if c not in linha})
+
+    if faltando:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Colunas ausentes para o modelo {nome}: {', '.join(faltando)}"
+        )
+
+    df = pd.DataFrame(requisicao.linhas)
+
+    try:
+        # None vira NaN (o preparador do modelo trata ausentes); texto nas variaveis numericas e erro do chamador
+        for coluna in modelo.features:
+            df[coluna] = pd.to_numeric(df[coluna])
+    except (ValueError, TypeError) as erro:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Valor nao numerico em uma variavel do modelo: {erro}"
+        )
+
+    try:
+        probabilidades = modelo.prever(df)
+        niveis = modelo.nivel(df)
+    except Exception:
+        logger.exception("Erro na previsao em lote")
+
+        raise HTTPException(
+            status_code=503,
+            detail="Nao foi possivel realizar a previsao"
+        )
+
+    return LoteResponse(
+        cenario_modelo=requisicao.cenario_modelo,
+        modelo=nome,
+        versao=versao.version,
+        resultados=[
+            ResultadoLote(bairro=str(b), probabilidade=float(p), nivel_risco=int(n))
+            for b, p, n in zip(df["bairro"], probabilidades, niveis)
+        ]
+    )
 
 
 @app.post(
