@@ -125,14 +125,7 @@ Ingestão:
 - [x]  ~~Simulador do sensor (script que publica leituras e fotos de teste no MQTT): para o plano B da apresentação e para testes quando o hardware não estiver disponível. A especificação aceita embarcado "físico ou simulado".~~  
 - [ ]  Robustez do coletor e do firmware: reconexão automática ao broker, tratamento de leitura inválida e comportamento com Wi-Fi fora do ar.
 
-Fase 4 — Hardware e extras (pode correr junto com a Fase 3\)
-
-- [ ]  Divisor de tensão (2 kΩ) no Echo do HC-SR04.  
-- [ ]  LED RGB do kit como indicador de nível (atuador).  
-- [ ]  Verificar uso explícito de FreeRTOS (tarefas) no firmware.  
-- [ ]  Bônus (até 10 pts): alertas por e-mail ou Telegram nos níveis Alerta/Crítico; comunicação em IPv6.
-
-Fase 5 — Documentação e relatórios (começar a escrever na Fase 4; fechar até 03/12)
+Fase 4 — Documentação e relatórios (começar a escrever na Fase 4; fechar até 03/12)
 
 - [ ]  README (exigido pelas duas disciplinas):  
 - [ ]  Nome e sobrenome de cada integrante com o @ do GitHub (hoje só os nomes).  
@@ -148,7 +141,7 @@ Fase 5 — Documentação e relatórios (começar a escrever na Fase 4; fechar a
 - [ ]  Conferir a estrutura de pastas final: itens ausentes por diretório reduzem a nota de GitHub.  
 - [ ]  Conferir se há commits de vários integrantes.
 
-Fase 6 — Fechamento (03/12 a 12/12)
+Fase 5 — Fechamento (03/12 a 12/12)
 
 - [ ]  03/12, até 23h59: entregar o relatório PDF e o link do repositório no Google Classroom.  
 - [ ]  Ensaiar a demonstração ao vivo e ter um plano B (vídeo ou capturas) caso o Wi-Fi do local falhe. Projeto que não funciona na apresentação perde 50% de "Funcionamento".  

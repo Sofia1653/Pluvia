@@ -23,7 +23,7 @@ OV2640 --10s--> JPEG 320x240 ------------------> pluvia/<sensor>/camera  --+
 ## Componentes
 
 ### 1. Firmware (`embarcado/firmware/`)
-- A cada 2 s lê a distância do ultrassom (aceita 2 a 400 cm) e publica `{"sensor_id": "PLUVIA_01", "distancia_cm": 12.34}` em `pluvia/sensor01/leituras`.
+- A cada 2 s lê a distância do ultrassom (aceita 2 a 400 cm) e publica `{"sensor_id": "sensor01", "distancia_cm": 12.34}` em `pluvia/sensor01/leituras`.
 - A cada 10 s publica um JPEG binário em `pluvia/sensor01/camera`.
 - Wi-Fi e broker vêm de `include/secrets.h` (ignorado pelo git).
 
@@ -78,7 +78,7 @@ r = avaliar(modelo, entrada, altura_montagem_cm=100)
 ## Pendências conhecidas
 
 - O `schema.sql` nunca foi executado em um PostgreSQL de verdade. Teste-o em um banco vazio.
-- `sensor_id` do payload (`PLUVIA_01`) não casa com o nome no tópico (`sensor01`), então associar fotos a leituras exige um mapeamento.
+- O identificador foi normalizado como `sensor01` no payload e no tópico, evitando o mapeamento divergente que existia entre `PLUVIA_01` e `sensor01`.
 - O timestamp vem do coletor, não da placa (o firmware não usa NTP).
 - O IP padrão do broker difere entre `coletor.py` e o README do embarcado.
 - Os testes do coletor (`embarcado/test_coletor.py`) precisam do `paho-mqtt` instalado.
