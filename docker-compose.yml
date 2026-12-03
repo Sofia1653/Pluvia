@@ -30,6 +30,7 @@ x-airflow: &airflow
     - ./dags:/opt/airflow/dags
     - dados_embarcado:/opt/airflow/data:ro   # fotos gravadas pelo coletor
     - ./src:/opt/airflow/pluvia/src:ro
+    - ./data/mare_recife_coeficientes.json:/opt/airflow/pluvia/data/mare_recife_coeficientes.json:ro   # src/mare.py
     - airflow_logs:/opt/airflow/logs
   depends_on: &airflow-depends
     airflow-db:
