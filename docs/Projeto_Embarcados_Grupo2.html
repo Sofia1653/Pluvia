@@ -89,6 +89,7 @@ geral está na Figura 1.</p>
 <tr><td>ESP32-CAM AI Thinker</td><td>Processamento, Wi-Fi e publicação MQTT</td><td>Placa principal; alimentação estável de 5 V</td></tr>
 <tr><td>Câmera OV2640</td><td>Captura de imagem</td><td>Conector de câmera da ESP32-CAM</td></tr>
 <tr><td>HC-SR04</td><td>Medição de distância</td><td>TRIG em GPIO14; ECHO em GPIO15 via resistor de 1 kΩ; VCC 5 V; GND comum</td></tr>
+<tr><td>LED vermelho da placa</td><td>Indicador local de nível (atuador)</td><td>GPIO33, aceso em nível baixo</td></tr>
 <tr><td>Conversor USB-serial FTDI YP-05</td><td>Gravação e monitor serial</td><td>RX/TX cruzados, GND comum, jumper em 5 V</td></tr>
 </table>
 <p>Os pinos GPIO14 e GPIO15 são compartilhados com a interface microSD da ESP32-CAM; por isso o protótipo opera sem
@@ -101,18 +102,29 @@ está registrada como melhoria.</p>
 
 <h3>2.2. Firmware</h3>
 <p>O firmware foi desenvolvido no VS Code com PlatformIO, para a placa <code>esp32cam</code>, usando o framework
-Arduino, que executa sobre o FreeRTOS do ESP32. O arquivo principal é <code>esp32-esp8266/src/main.cpp</code>. Na
+Arduino sobre o FreeRTOS do ESP32. O arquivo principal é <code>esp32-esp8266/src/main.cpp</code>. Na
 inicialização, o código configura a câmera, o sensor, o Wi-Fi e o cliente MQTT (biblioteca PubSubClient). A frequência
 da CPU é reduzida para 160 MHz e o modo de economia do rádio é habilitado, para diminuir aquecimento e consumo.</p>
+<p>O trabalho é dividido em quatro tarefas FreeRTOS, todas no núcleo 1, enquanto o núcleo 0 fica com a pilha Wi-Fi.
+A tarefa <code>ultrassom</code>, de maior prioridade, mede a distância a cada 2 s com período fixo
+(<code>vTaskDelayUntil</code>) e envia a leitura para uma fila. A tarefa <code>rede</code> mantém Wi-Fi e MQTT
+conectados e publica as leituras que chegam pela fila. A tarefa <code>camera</code> captura e publica uma foto a cada
+10 s. A tarefa <code>led</code> mostra o estado no LED da placa. Como o cliente MQTT não pode ser usado por duas tarefas
+ao mesmo tempo, as tarefas de rede e de câmera o compartilham por um mutex. Assim, o envio de uma foto ou uma tentativa
+de reconexão não atrasa a medição.</p>
 <p>A leitura do ultrassom usa um pulso de disparo de 10 µs e espera o eco por até 30 ms. Valores entre 2 cm e 400 cm
 são aceitos; leituras sem eco ou fora da faixa são descartadas. A câmera captura JPEG em 320 × 240 pixels com
 qualidade 15. Antes de cada foto, o firmware descarta um quadro do buffer, para que a imagem enviada corresponda ao
-ciclo atual. O loop principal é não bloqueante: a leitura ocorre a cada 2 s e a foto a cada 10 s, controladas por
-<code>millis()</code>.</p>
-<p>O firmware tenta reconectar ao Wi-Fi a cada 30 s e ao broker MQTT a cada 3 s. Se a câmera não inicializar, o
-indicador <code>cameraPronta</code> fica falso e o ultrassom continua funcionando. As mensagens de diagnóstico vão ao
-monitor serial em 9600 baud. O ambiente <code>teste-camera</code> do PlatformIO grava um firmware alternativo que
-mostra a foto e a distância em uma página web, sem MQTT, usado para validar o hardware isoladamente.</p>
+ciclo atual. O firmware tenta reconectar ao Wi-Fi a cada 30 s e ao broker MQTT a cada 3 s; sem conexão, a fila é
+esvaziada, para que leituras antigas não sejam gravadas com o horário errado. Se a câmera não inicializar, a tarefa
+de câmera não é criada e o ultrassom continua funcionando.</p>
+<p>O LED vermelho da própria placa (GPIO33) funciona como atuador e indicador local de nível, usando a mesma regra do
+dashboard: fica aceso fixo no nível normal e pisca cada vez mais rápido em atenção, alerta e crítico. Sem conexão com
+o broker, ele dá duas piscadas curtas a cada 2 s, e sem leitura válida fica apagado. O código também aceita um LED RGB
+externo nos GPIOs 13, 12 e 2, desativado por padrão porque o kit do grupo não possui esse componente. As mensagens
+de diagnóstico vão ao monitor serial em 9600 baud. O ambiente <code>teste-camera</code> do PlatformIO grava um
+firmware alternativo que mostra a foto e a distância em uma página web, sem MQTT, usado para validar o hardware
+isoladamente.</p>
 
 <h3>2.3. Comunicação MQTT</h3>
 <p>A comunicação usa MQTT 3.1.1 sobre Wi-Fi 2,4 GHz, em rede local, com o broker Mosquitto na porta 1883. Cada placa
@@ -183,6 +195,12 @@ coletor.</p>
 <div class="legenda">Figura 4. Dashboard com as leituras reais do sensor01 durante o teste de bancada</div></div>
 <div class="figura"><img src="evidencias/foto_esp32cam.jpg" alt="Foto capturada pela ESP32-CAM" style="width:6cm">
 <div class="legenda">Figura 5. Foto JPEG 320 × 240 capturada pela ESP32-CAM e salva pelo coletor</div></div>
+<p>Depois da divisão do firmware em tarefas FreeRTOS, o teste foi repetido com a mesma placa. A placa criou as quatro
+tarefas, conectou ao broker na primeira tentativa e manteve a publicação de leituras a cada 2 s e de fotos a cada
+10 s. Para verificar se a nova organização afetava a medição, o sensor ficou parado por 60 s apontado para uma parede a
+cerca de 1 m: as 30 leituras foram válidas, nenhuma foi descartada, e a maioria ficou entre 103 e 112 cm. Cerca de
+uma em cada seis leituras retornou aproximadamente 225 cm, o dobro da distância real, o que indica um eco duplo entre
+o sensor e a parede. Um filtro de mediana sobre as últimas leituras é uma melhoria simples para esse efeito.</p>
 
 <h3>3.2. Testes automatizados</h3>
 <p>O repositório possui testes automatizados executados com <code>unittest</code>, resumidos na Tabela 4. Todos
@@ -214,7 +232,7 @@ está definida.</p>
 <li>A comunicação usa IPv4 na rede local; IPv6 não foi implementado nesta versão.</li>
 <li>O broker opera sem autenticação e sem TLS, o que é aceitável apenas em rede controlada.</li>
 <li>O horário da leitura é o da recepção no banco, não o da placa, pois o firmware não usa NTP.</li>
-<li>O firmware usa o laço do Arduino, que roda como uma tarefa do FreeRTOS, mas não cria tarefas próprias.</li>
+<li>Os limites de nível do LED ficam fixos no firmware; alterar a configuração do dashboard não muda o LED.</li>
 <li>A proteção elétrica do ECHO ainda não forma um divisor de tensão completo.</li>
 <li>Os limites de nível da água são provisórios e precisam ser calibrados no local de instalação.</li>
 <li>O sensor não é usado como variável de treinamento do modelo de risco, pois não há histórico de leituras; a
@@ -225,11 +243,11 @@ combinação é feita por regra, tomando o maior entre o nível do modelo e o do
 <p>A parte embarcada do PLUVIA implementa um caminho completo de aquisição e visualização: a ESP32-CAM mede a
 distância com o ultrassom e captura imagens, o MQTT transporta os dados até o computador local, o coletor valida e
 persiste os eventos no PostgreSQL e em disco, e o dashboard apresenta o nível da água e a última foto, atualizados a
-cada 5 s. O firmware trata as falhas mais relevantes para o protótipo: ausência de eco, falha da câmera, queda do
+cada 5 s. O firmware é organizado em tarefas FreeRTOS que separam medição, comunicação, câmera e indicador local, e trata as falhas mais relevantes para o protótipo: ausência de eco, falha da câmera, queda do
 Wi-Fi e desconexão do broker.</p>
 <p>Como trabalhos futuros, destacam-se a migração para IPv6, a autenticação e criptografia do broker, a sincronização
-de horário por NTP, a separação das funções de leitura e captura em tarefas do FreeRTOS, o divisor de tensão completo
-no ECHO, o uso do LED RGB do kit como indicador local de nível e o envio de alertas por mensagem instantânea.</p>
+de horário por NTP, o divisor de tensão completo no ECHO, um filtro de mediana nas leituras, a configuração dos limites do LED pelo broker e o envio de
+alertas por mensagem instantânea.</p>
 
 <h2>Declaração de uso de inteligência artificial</h2>
 <p class="declaracao">Declaro que utilizei as ferramentas de Inteligência Artificial ChatGPT e Claude neste
@@ -264,17 +282,28 @@ Conference on Machine Learning (ICML)</i>, 2021. p. 8748–8763.</p>
     float distancia = duracao * 0.0343f / 2.0f;
     return duracao &amp;&amp; distancia &gt;= 2 &amp;&amp; distancia &lt;= 400 ? distancia : -1;
 }</pre>
-<h3>A.2. Publicação da leitura (<code>esp32-esp8266/src/main.cpp</code>)</h3>
-<pre>if (agora - ultimaLeitura &gt;= INTERVALO_LEITURA) {
-    ultimaLeitura = agora;
-    float distancia = medirDistancia();
-    if (distancia &gt;= 0) {
-        char mensagem[160];
-        snprintf(mensagem, sizeof(mensagem),
-                 "{\"sensor_id\":\"sensor01\",\"distancia_cm\":%.2f}", distancia);
-        bool enviado = mqtt.publish(TOPICO, mensagem);
+<h3>A.2. Tarefas de medição e de publicação (<code>esp32-esp8266/src/main.cpp</code>)</h3>
+<pre>void tarefaUltrassom(void*) {
+    TickType_t proximo = xTaskGetTickCount();
+    for (;;) {
+        float distancia = medirDistancia();
+        if (distancia &gt;= 0) {
+            nivelAtual = calcularNivel(distancia);
+            xQueueSend(filaLeituras, &amp;distancia, 0);
+        }
+        vTaskDelayUntil(&amp;proximo, PERIODO_LEITURA);   // periodo fixo de 2 s
     }
-}</pre>
+}
+
+// trecho da tarefaRede: publica as leituras da fila com o mutex do cliente MQTT
+xSemaphoreTake(mutexMqtt, portMAX_DELAY);
+mqtt.loop();
+while (xQueueReceive(filaLeituras, &amp;distancia, 0) == pdTRUE) {
+    snprintf(mensagem, sizeof(mensagem),
+             "{\"sensor_id\":\"sensor01\",\"distancia_cm\":%.2f}", distancia);
+    mqtt.publish(TOPICO, mensagem);
+}
+xSemaphoreGive(mutexMqtt);</pre>
 <h3>A.3. Validação e gravação no coletor (<code>embarcado/coletor.py</code>)</h3>
 <pre>dados = json.loads(msg.payload.decode("utf-8"))
 if not isinstance(dados, dict):

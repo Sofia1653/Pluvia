@@ -24,7 +24,7 @@ em [pluvia-ml](https://github.com/ninahffbs/pluvia-ml) e é combinado com o sens
 ├── applications/
 │   ├── api/               # API FastAPI (leituras, risco e imagens)
 │   └── dashboard/         # Dashboard Streamlit (nível da água e análise das fotos)
-├── esp32-esp8266/         # Firmware da ESP32-CAM (PlatformIO, Arduino sobre FreeRTOS)
+├── esp32-esp8266/         # Firmware da ESP32-CAM (PlatformIO, tarefas FreeRTOS)
 ├── schematics/            # Esquemático das ligações (PNG e SVG)
 ├── embarcado/             # Coletor MQTT, simulador da placa, testes e Mosquitto
 ├── src/                   # Preparação de dados, modelo e regra de alerta combinada
