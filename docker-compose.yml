@@ -136,6 +136,7 @@ services:
     volumes:
       - ./mlruns:/app/mlruns
       - ./csv:/app/csv:ro
+      - hf_cache:/root/.cache/huggingface   # modelo CLIP (~600 MB): evita baixar de novo ao recriar o container
     ports:
       - "8000:8000"
     depends_on:
@@ -227,6 +228,7 @@ services:
 
 volumes:
   pg_dados:
+  hf_cache:
   dados_embarcado:
   mlflow_dados:
   airflow_db:

@@ -115,3 +115,56 @@ def test_imagem_formato_invalido():
     })
 
     assert resposta.status_code == 415
+
+def _linha_valida(cenario="B"):
+    from api.main import carregar_modelo, client as mlflow_client, MODELOS_POR_CENARIO, MODEL_ALIAS
+
+    nome = MODELOS_POR_CENARIO[cenario]
+    versao = mlflow_client.get_model_version_by_alias(nome, MODEL_ALIAS)
+    modelo = carregar_modelo(nome, versao.version)
+    return {"bairro": "Afogados", **{c: 1.0 for c in modelo.features}}
+
+
+def test_lote():
+    resposta = client.post("/previsao/lote", json={"cenario_modelo": "B", "linhas": [_linha_valida("B")] * 2})
+
+    assert resposta.status_code == 200
+
+    dados = resposta.json()
+
+    assert dados["cenario_modelo"] == "B"
+    assert dados["modelo"] == "risco_alagamento_cenario_B"
+    assert len(dados["resultados"]) == 2
+    assert all(r["bairro"] == "Afogados" and 0 <= r["probabilidade"] <= 1 and 0 <= r["nivel_risco"] <= 3
+               for r in dados["resultados"])
+
+
+def test_lote_aceita_valor_ausente():
+    linha = _linha_valida("B")
+    linha["dias_desde_ultimo_alag"] = None
+
+    resposta = client.post("/previsao/lote", json={"cenario_modelo": "B", "linhas": [linha]})
+
+    assert resposta.status_code == 200
+
+
+def test_lote_coluna_ausente():
+    linha = _linha_valida("B")
+    del linha["chuva_ult7d_mm"]
+
+    resposta = client.post("/previsao/lote", json={"cenario_modelo": "B", "linhas": [linha]})
+
+    assert resposta.status_code == 422
+    assert "chuva_ult7d_mm" in resposta.json()["detail"]
+
+
+def test_lote_valor_nao_numerico():
+    linha = _linha_valida("B")
+    linha["chuva_d1_mm"] = "muita"
+
+    assert client.post("/previsao/lote", json={"cenario_modelo": "B", "linhas": [linha]}).status_code == 422
+
+
+def test_lote_vazio_ou_cenario_invalido():
+    assert client.post("/previsao/lote", json={"cenario_modelo": "B", "linhas": []}).status_code == 422
+    assert client.post("/previsao/lote", json={"cenario_modelo": "Z", "linhas": [{"bairro": "x"}]}).status_code == 422
