@@ -168,7 +168,7 @@ void loop() {
         if (distancia >= 0) {
             char mensagem[160];
             snprintf(mensagem, sizeof(mensagem),
-                     "{\"sensor_id\":\"PLUVIA_01\",\"distancia_cm\":%.2f}", distancia);
+                     "{\"sensor_id\":\"sensor01\",\"distancia_cm\":%.2f}", distancia);
             bool enviado = mqtt.publish(TOPICO, mensagem);
             Serial.printf("%s - %s\n", mensagem, enviado ? "publicado" : "falha MQTT");
         } else {

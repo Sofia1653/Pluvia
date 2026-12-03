@@ -36,8 +36,8 @@ grafico. O dia segue o fuso America/Recife; o nivel maximo usa a menor distancia
 configurada na barra lateral. Apos 10 minutos sem leitura, o painel avisa e deixa o status como sem leitura recente.
 
 Fotos usam o identificador do topico MQTT da camera, que pode ser diferente do `sensor_id` das leituras.
-Selecione a camera associada ao sensor no painel: por exemplo, para a placa atual selecione `sensor01`
-para o sensor `PLUVIA_01`. Quando os nomes coincidem, a camera e selecionada por padrao; caso contrario,
+A placa atual usa `sensor01` nos dois lugares; leituras antigas gravadas como `PLUVIA_01` exigem
+selecionar a camera `sensor01` manualmente. Quando os nomes coincidem, a camera e selecionada por padrao; caso contrario,
 nenhuma e associada ate a escolha manual. A associacao vale para a sessao e deve ser confirmada para cada
 sensor. Somente a ultima foto recente da camera associada pode contribuir para o status. Fotos antigas
 podem ser exibidas, mas nao alteram o status. Configure os tres limites em ordem crescente.

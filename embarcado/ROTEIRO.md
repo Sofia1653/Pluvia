@@ -10,7 +10,7 @@
 
 1. Apresentar o caminho ultrassom/câmera → ESP32 → tópicos MQTT → Mosquitto → coletor → banco/fotos → dashboard. Explicar que a previsão histórica do ML é separada.
 2. Mostrar no serial ou simulador uma leitura e no dashboard selecionar o sensor correspondente. Ajustar a altura e explicar que o nível é altura menos distância. Com placa, aproximar um objeto do sensor e observar a mudança.
-3. Mostrar a foto no dashboard, quando disponível. O firmware usa `sensor01` no tópico e `PLUVIA_01` na leitura: selecionar manualmente a câmera `sensor01` para esse sensor. A associação vale para a sessão.
+3. Mostrar a foto no dashboard, quando disponível. O firmware usa `sensor01` no tópico e na leitura, então a câmera é associada automaticamente.
 4. Mostrar uma mensagem inválida no teste automatizado e explicar que ela é descartada. Explicar a retomada de conexão e deixar claro que mensagens perdidas durante a falha não são recuperadas nesta versão.
 5. Mostrar a documentação da API/ML sem afirmar que o sensor alimenta o modelo. Encerrar com limitações e próximos passos: calibração, fila persistente, testes de falha reais e validação do circuito.
 

@@ -24,6 +24,8 @@ O mapa completo de pastas está em [`docs/estrutura.md`](docs/estrutura.md). O p
 | `docs/` | Guia de montagem, gravação e solução de problemas; diagrama da arquitetura |
 | `test/test_coletor.py` | Testes do coletor |
 
+> Neste repositório, `embarcado/` cumpre o papel da pasta `esp32-esp8266/` do modelo de organização da disciplina. O projeto PlatformIO do firmware está em `embarcado/firmware/`; ele usa Arduino sobre o FreeRTOS interno do ESP32.
+
 ## Como rodar
 
 1. Crie `embarcado/firmware/include/secrets.h` a partir do exemplo, com a rede Wi-Fi (2,4 GHz) e o IP do computador do broker.
@@ -74,7 +76,7 @@ manual, execute o coletor e o simulador em terminais separados.
 
 | Tópico | Publica | Assina | Conteúdo |
 |---|---|---|---|
-| `pluvia/sensor01/leituras` | ESP32-CAM | coletor | JSON `{"sensor_id":"PLUVIA_01","distancia_cm":12.34}` a cada 2 s |
+| `pluvia/sensor01/leituras` | ESP32-CAM | coletor | JSON `{"sensor_id":"sensor01","distancia_cm":12.34}` a cada 2 s |
 | `pluvia/sensor01/camera` | ESP32-CAM | coletor | JPEG 320×240 (≈3–5 KB) a cada 10 s |
 
 ## Integrantes
