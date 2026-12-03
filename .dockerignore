@@ -14,6 +14,6 @@ modelos
 notebooks
 relatorio_figuras
 embarcado/dados
-embarcado/firmware
+esp32-esp8266
 *.csv
 *.zip

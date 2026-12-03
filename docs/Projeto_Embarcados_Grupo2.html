@@ -73,7 +73,7 @@ footer { display:none; }
 <div class="figure"><img src="../schematics/esquematico_pluvia.png"><div class="caption">Figura 1 - Esquemático disponível em schematics/esquematico_pluvia.png.</div></div>
 
 <h2>4. Firmware</h2>
-<p>O arquivo principal está em <code>embarcado/firmware/src/main.cpp</code>. Na inicialização, o código configura a câmera, o sensor, o Wi-Fi e o broker. A frequência da CPU é reduzida para 160 MHz e o modo de economia do rádio é habilitado para reduzir aquecimento e consumo durante o protótipo.</p>
+<p>O arquivo principal está em <code>esp32-esp8266/src/main.cpp</code>. Na inicialização, o código configura a câmera, o sensor, o Wi-Fi e o broker. A frequência da CPU é reduzida para 160 MHz e o modo de economia do rádio é habilitado para reduzir aquecimento e consumo durante o protótipo.</p>
 <p>A leitura usa pulso de disparo de 10 microsegundos e timeout de 30 milissegundos no ECHO. Valores entre 2 cm e 400 cm são aceitos; valores sem eco ou fora da faixa são descartados. A câmera captura JPEG 320 x 240 com qualidade 15. Antes de obter o quadro válido, o firmware descarta um quadro antigo para evitar que a foto transmitida represente o ciclo anterior.</p>
 <p>O firmware tenta reconectar ao Wi-Fi a cada 30 segundos e ao MQTT a cada 3 segundos. Se a câmera não inicializar, o estado <code>cameraPronta</code> fica falso e o ultrassom continua ativo. As mensagens de diagnóstico são enviadas ao monitor serial em 9600 baud.</p>
 </section>
@@ -130,7 +130,7 @@ footer { display:none; }
 <li>KNOLLEARY. <i>PubSubClient API</i>. Disponível em: https://pubsubclient.knolleary.net/api.html. Acesso em: 03 dez. 2026.</li>
 <li>OASIS. <i>MQTT Version 3.1.1</i>. Disponível em: https://docs.oasis-open.org/mqtt/mqtt/v3.1.1/. Acesso em: 03 dez. 2026.</li>
 <li>PROJETO PLUVIA. <i>Guia da ESP32-CAM - montagem, gravação e problemas comuns</i>. Repositório do projeto, docs/guia_montagem.md, 2026.</li>
-<li>PROJETO PLUVIA. <i>Firmware e coletor MQTT</i>. Repositório do projeto, embarcado/firmware/src/main.cpp e embarcado/coletor.py, 2026.</li>
+<li>PROJETO PLUVIA. <i>Firmware e coletor MQTT</i>. Repositório do projeto, esp32-esp8266/src/main.cpp e embarcado/coletor.py, 2026.</li>
 </ol>
 </section>
 

@@ -90,7 +90,7 @@ Ingestão:
 
       API 
 
-- [ ]  API de inferência (FastAPI) em api/:  
+- [ ]  API de inferência (FastAPI) em applications/api/:  
 - [x]  ~~Carrega o modelo do Model Registry do MLflow pelo nome, sem caminho de arquivo fixo.~~  
 - [ ]  POST /risco (bairro, data): busca a leitura do sensor no banco e devolve probabilidade, nível 0–3, nível medido e versão do modelo usada.  
 - [x]  ~~POST /imagem (ou dentro de /risco): classificação da foto (lixo, água, normal), movida do dashboard para a API.~~  

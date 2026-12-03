@@ -1,6 +1,6 @@
 ﻿"""Dashboard do PLUVIA: nivel da agua (sensor ultrassonico) + analise das fotos (ESP32-CAM).
 
-Rodar a partir da raiz do repositorio, com o coletor (src/coletor.py) gravando os dados:
+Rodar a partir da raiz do repositorio, com o coletor (embarcado/coletor.py) gravando os dados:
     streamlit run applications/dashboard/app.py
 
 Le as leituras no PostgreSQL e os arquivos que o coletor ja grava:
