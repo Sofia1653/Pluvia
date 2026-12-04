@@ -42,4 +42,4 @@ Sem `--quantidade`, publica continuamente; `--intervalo` define o intervalo em s
 - `ROBUSTEZ.md`: limites atuais e proposta de recuperação de leituras.
 - `ROTEIRO.md`: preparação e roteiro para demonstração.
 - `TEXTO_EMBARCADOS.md`: texto inicial para o trabalho escrito.
-- `PLANO_FIRMWARE.md`: reconexão e planejamento de LED RGB e FreeRTOS.
+- `PLANO_FIRMWARE.md`: tarefas FreeRTOS do firmware e indicador de nível no LED da placa.

@@ -23,7 +23,7 @@ Data da revisão: 03/12/2026
 4. Confirmar no dia da entrega a demonstração ponta a ponta: ESP -> MQTT -> coletor -> banco -> dashboard.
 5. Se a demonstração exigir o campo unidade_id, finalizar a tabela de sensores e a associação do sensor01 à unidade do banco.
 6. IPv6 não foi implementado; a rede e o broker usam IPv4. Registrar como limitação ou implementar somente se houver tempo para testar na infraestrutura da apresentação.
-7. O firmware usa Arduino sobre o FreeRTOS interno do ESP32, mas não possui tarefas FreeRTOS explícitas. Confirmar se a disciplina exige uso direto de tasks.
+7. ~~Tarefas FreeRTOS explícitas~~: o firmware agora usa quatro tarefas (ultrassom, rede, câmera e LED) com fila e mutex; ver `embarcado/PLANO_FIRMWARE.md`.
 8. Se for critério de avaliação, complementar o divisor de tensão do ECHO com resistor de 2 kOhm para formar o divisor 5 V -> 3,3 V; o guia registra essa melhoria como pendente.
 9. Aplicar o template oficial CSBC/ABNT2, caso a turma tenha fornecido um arquivo específico; o PDF atual é uma versão própria compatível em conteúdo, mas não substitui um template oficial.
 
