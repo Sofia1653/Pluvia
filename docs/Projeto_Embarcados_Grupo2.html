@@ -189,7 +189,7 @@ Foto: 4122 bytes, publicada
 <div class="legenda">Figura 3. Trecho do monitor serial da ESP32-CAM durante o teste (9600 baud)</div>
 <p>A Tabela 3 resume o que foi observado em cada etapa do fluxo. Os registros completos estão em
 <code>docs/evidencias/</code>: saída serial, mensagens recebidas no broker, linhas da tabela
-<code>leituras_sensor</code>, a última foto e o print do dashboard.</p>
+<code>leituras_sensor</code>, a última foto, o print do dashboard e o log do alerta por e-mail.</p>
 <div class="legenda-tab">Tabela 3. Resultados do teste de bancada</div>
 <table><tr><th>Etapa</th><th>Verificação</th><th>Resultado</th></tr>
 <tr><td>Firmware e sensores</td><td>Monitor serial após gravação e reinício</td><td>Câmera inicializada; 35 leituras válidas e 7 fotos publicadas em cerca de 73 s, sem leituras descartadas nem reinícios</td></tr>
@@ -211,6 +211,12 @@ tarefas, conectou ao broker na primeira tentativa e manteve a publicação de le
 cerca de 1 m: as 30 leituras foram válidas, nenhuma foi descartada, e a maioria ficou entre 103 e 112 cm. Cerca de
 uma em cada seis leituras retornou aproximadamente 225 cm, o dobro da distância real, o que indica um eco duplo entre
 o sensor e a parede. Um filtro de mediana sobre as últimas leituras é uma melhoria simples para esse efeito.</p>
+<p>O alerta por e-mail também foi testado com a placa real, com altura de montagem de 30 cm e envio pelo Gmail. Com
+a mão aproximada do sensor, as distâncias caíram de cerca de 104 cm para 13,39 cm e 12,66 cm (nível de 16,6 e 17,3 cm,
+acima de 50% da altura). Na segunda leitura seguida acima do limite, o coletor enviou o e-mail de <i>Alerta</i>. Ao
+afastar a mão para cerca de 17 cm, a primeira leitura abaixo do limite gerou o e-mail informando que o nível voltou
+para <i>Atenção</i>. Os dois e-mails chegaram em poucos segundos, e o coletor continuou recebendo leituras e fotos
+durante o envio. O log está em <code>docs/evidencias/alerta_email.txt</code>.</p>
 
 <h3>3.2. Testes automatizados</h3>
 <p>O repositório possui testes automatizados executados com <code>unittest</code>, resumidos na Tabela 4. Todos

@@ -12,7 +12,7 @@ em [pluvia-ml](https://github.com/ninahffbs/pluvia-ml) e é combinado com o sens
 - **Relatório técnico (CSBC):** [`docs/Projeto_Embarcados_Grupo2.pdf`](docs/Projeto_Embarcados_Grupo2.pdf)
 - **Esquemático:** [`schematics/esquematico_pluvia.png`](schematics/esquematico_pluvia.png)
 - **Guia de montagem e problemas comuns:** [`docs/guia_montagem.md`](docs/guia_montagem.md)
-- **Evidências do teste de bancada:** [`docs/evidencias/`](docs/evidencias/) (monitor serial, MQTT, banco, foto e dashboard)
+- **Evidências do teste de bancada:** [`docs/evidencias/`](docs/evidencias/) (monitor serial, MQTT, banco, foto, dashboard e alerta por e-mail)
 
 ![Arquitetura](docs/arquitetura_pluvia.png)
 
