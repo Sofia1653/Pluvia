@@ -8,6 +8,8 @@ from pathlib import Path
 import paho.mqtt.client as mqtt
 import psycopg
 
+from alerta_email import AlertaEmail
+
 TOPICO = "pluvia/+/leituras"
 TOPICO_CAMERA = "pluvia/+/camera"
 PASTA_IMAGENS = Path(__file__).resolve().parent.parent / "data" / "imagens"
@@ -18,6 +20,7 @@ DB_URL = os.environ.get("PLUVIA_DB_URL")
 # Para trocar sem editar o arquivo: defina a variavel de ambiente PLUVIA_BROKER.
 BROKER = os.environ.get("PLUVIA_BROKER", "192.168.100.10")
 PORTA = int(os.environ.get("PLUVIA_BROKER_PORTA", "1883"))
+ALERTA = AlertaEmail.do_ambiente()
 
 
 def on_connect(client, userdata, flags, reason_code, properties):
@@ -63,6 +66,9 @@ def on_message(client, userdata, msg):
     except (UnicodeDecodeError, ValueError) as erro:
         print(f"Mensagem ignorada em {msg.topic}: {erro}")
         return
+
+    # O alerta vem antes do banco: se o PostgreSQL cair, o aviso por e-mail continua saindo.
+    ALERTA.processar(sensor_id, distancia)
 
     try:
         with psycopg.connect(DB_URL, connect_timeout=3) as conn:
@@ -111,6 +117,7 @@ def main():
     client.reconnect_delay_set(min_delay=1, max_delay=30)
     try:
         print(f"Conectando a {BROKER}:{PORTA}. Armazenamento: PostgreSQL")
+        print("Alerta por e-mail:", f"ligado para {', '.join(ALERTA.destinos)}" if ALERTA.ativo else "desligado (configure ALERTA_EMAIL_* no .env)")
         client.connect_async(BROKER, PORTA)
         client.loop_forever(retry_first_connection=True)
     except KeyboardInterrupt:
