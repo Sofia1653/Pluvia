@@ -24,7 +24,7 @@ def nivel_risco(distancia_cm, altura_cm, limites_pct=(25, 50, 75)):
 
 class AlertaEmail:
     def __init__(self, usuario=None, senha=None, destinos=(), altura_cm=30.0, nivel_minimo=2,
-                 confirmacoes=2, intervalo_s=600, servidor="smtp.gmail.com", porta=587,
+                 confirmacoes=2, confirmacoes_normal=5, intervalo_s=600, servidor="smtp.gmail.com", porta=587,
                  link_dashboard="", enviar=None, relogio=time.monotonic):
         self.usuario = usuario
         self.senha = senha
@@ -32,6 +32,7 @@ class AlertaEmail:
         self.altura_cm = altura_cm
         self.nivel_minimo = nivel_minimo
         self.confirmacoes = max(1, confirmacoes)
+        self.confirmacoes_normal = max(1, confirmacoes_normal)
         self.intervalo_s = intervalo_s
         self.servidor = servidor
         self.porta = porta
@@ -41,6 +42,7 @@ class AlertaEmail:
         self.ativo = bool(usuario and senha and self.destinos)
         # Estado por sensor: leituras seguidas acima do limite, ultimo nivel avisado e horario do envio.
         self._seguidas = {}
+        self._abaixo = {}
         self._avisado = {}
         self._ultimo_envio = {}
 
@@ -54,6 +56,7 @@ class AlertaEmail:
             altura_cm=float(os.environ.get("PLUVIA_ALTURA_CM", "30")),
             nivel_minimo=int(os.environ.get("ALERTA_NIVEL_MINIMO", "2")),
             confirmacoes=int(os.environ.get("ALERTA_CONFIRMACOES", "2")),
+            confirmacoes_normal=int(os.environ.get("ALERTA_CONFIRMACOES_NORMAL", "5")),
             intervalo_s=int(os.environ.get("ALERTA_INTERVALO_S", "600")),
             servidor=os.environ.get("ALERTA_SMTP_SERVIDOR", "smtp.gmail.com"),
             porta=int(os.environ.get("ALERTA_SMTP_PORTA", "587")),
@@ -69,12 +72,16 @@ class AlertaEmail:
 
         if nivel < self.nivel_minimo:
             self._seguidas[sensor_id] = 0
-            if avisado:
+            self._abaixo[sensor_id] = self._abaixo.get(sensor_id, 0) + 1
+            # Com a leitura oscilando perto do limite, so avisa a normalizacao depois de varias leituras
+            # seguidas abaixo dele (5 x 2 s por padrao); assim nao chegam e-mails de alerta e normal alternados.
+            if avisado and self._abaixo[sensor_id] >= self.confirmacoes_normal:
                 self._avisado[sensor_id] = 0
                 self._ultimo_envio.pop(sensor_id, None)
                 self.enviar(*self._mensagem(sensor_id, nivel, nivel_cm, pct, normalizou=True))
             return
 
+        self._abaixo[sensor_id] = 0
         # Uma leitura isolada (eco falso, mao na frente do sensor) nao dispara o alerta.
         self._seguidas[sensor_id] = self._seguidas.get(sensor_id, 0) + 1
         if self._seguidas[sensor_id] < self.confirmacoes:

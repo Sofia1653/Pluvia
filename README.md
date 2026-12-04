@@ -98,7 +98,8 @@ Publica uma leitura a cada 2 s até Ctrl+C. Opções: `--quantidade`, `--interva
 ## Alerta por e-mail
 
 O coletor envia um e-mail quando o nível da água chega à faixa **Alerta** (50% da altura de montagem) em duas leituras
-seguidas, outro se subir para **Crítico** e um aviso quando o nível volta ao normal. Enquanto continuar alto, repete
+seguidas, outro se subir para **Crítico** e um aviso quando o nível fica abaixo do limite por 5 leituras
+seguidas (10 s). Enquanto continuar alto, repete
 a cada 10 minutos. Para ligar com Gmail:
 
 1. Ative a verificação em 2 etapas da conta Google e gere uma senha de app em
