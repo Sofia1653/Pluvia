@@ -51,7 +51,7 @@ class AlertaEmailTest(unittest.TestCase):
 
     def test_avisa_uma_vez_por_faixa_e_quando_normaliza(self):
         alerta, enviados, _ = criar()
-        for distancia in [15, 15, 15, 15, 5, 5, 5, 15, 25]:
+        for distancia in [15, 15, 15, 15, 5, 5, 5, 15, 25, 25, 25, 25, 25]:
             alerta.processar("sensor01", distancia)
         assuntos = [a for a, _ in enviados]
         self.assertEqual(len(assuntos), 3, assuntos)
@@ -59,6 +59,18 @@ class AlertaEmailTest(unittest.TestCase):
         self.assertIn("Crítico", assuntos[1])
         self.assertIn("voltou para Normal", assuntos[2])
         self.assertIn("25.0 cm", enviados[1][1])
+
+    def test_leitura_oscilando_nao_gera_alerta_e_normal_alternados(self):
+        alerta, enviados, _ = criar()
+        for distancia in [5, 5, 60, 5, 5, 55, 9, 9, 44, 5, 5]:
+            alerta.processar("sensor01", distancia)
+        self.assertEqual(len(enviados), 1)
+        for _ in range(4):
+            alerta.processar("sensor01", 60)
+        self.assertEqual(len(enviados), 1)
+        alerta.processar("sensor01", 60)
+        self.assertEqual(len(enviados), 2)
+        self.assertIn("voltou para Normal", enviados[1][0])
 
     def test_repete_depois_do_intervalo(self):
         alerta, enviados, relogio = criar()

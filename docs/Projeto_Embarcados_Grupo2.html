@@ -155,8 +155,8 @@ leitura válida é convertida em nível de risco pela mesma regra do dashboard (
 Quando o ponto atinge a faixa configurada (por padrão, <i>Alerta</i>) em duas leituras seguidas, o coletor envia um
 e-mail com o nível em centímetros, a porcentagem da altura, o horário e o link do dashboard. A exigência de duas
 leituras evita alarmes causados por um eco falso isolado. Um novo e-mail só é enviado se o nível subir de faixa ou,
-se continuar alto, a cada 10 minutos; quando o nível volta para baixo do limite, o coletor avisa que a situação
-normalizou. O envio usa SMTP com STARTTLS (Gmail com senha de app) em uma <i>thread</i> separada, para que a demora
+se continuar alto, a cada 10 minutos; quando o nível fica abaixo do limite por cinco leituras seguidas (10 s), o
+coletor avisa que a situação normalizou. O envio usa SMTP com STARTTLS (Gmail com senha de app) em uma <i>thread</i> separada, para que a demora
 do servidor de e-mail não atrase a recepção das leituras, e uma falha de envio é apenas registrada no log. As
 credenciais ficam no arquivo <code>.env</code>, fora do repositório; sem elas, o alerta fica desligado.</p>
 
@@ -199,14 +199,18 @@ Foto: 4122 bytes, publicada
 <tr><td>Coletor e banco</td><td>Consulta à tabela <code>leituras_sensor</code> e à pasta de imagens</td><td>38 leituras gravadas entre 19:44:43 e 19:45:56, com distâncias de 7,97 a 199,57 cm; fotos JPEG de 3,4 a 4,1 KB salvas a cada 10 s</td></tr>
 <tr><td>Dashboard</td><td>Abertura do painel em <code>localhost:8501</code></td><td>Última leitura exibida como “há 0 s”; gráfico, métricas e última foto atualizados a cada 5 s, sem recarregar a página</td></tr>
 </table>
-<p>A Figura 4 mostra o dashboard durante o teste, com altura de montagem configurada em 30 cm. Quando a mão ficou a
-menos de 30 cm do sensor, o nível calculado subiu, chegando a 22 cm; quando a mão foi retirada, a distância medida
-passou da altura de montagem e o nível voltou a zero. A Figura 5 é uma das fotos enviadas pela placa e gravadas pelo
-coletor.</p>
-<div class="figura"><img src="evidencias/dashboard.jpg" alt="Dashboard durante o teste" style="max-height:8.5cm">
-<div class="legenda">Figura 4. Dashboard com as leituras reais do sensor01 durante o teste de bancada</div></div>
+<p>Para aproximar o teste da aplicação real, a placa foi posicionada sobre um pote com água, com o ultrassom apontado
+perpendicularmente à superfície, a cerca de 30 cm da água e com iluminação, pois o foco fixo da câmera fica
+borrado a poucos centímetros. A Figura 4 mostra o dashboard nesse momento, com altura de montagem de 30 cm: a
+distância medida ficou em torno de 26 a 28 cm, o que corresponde a um nível de 2 a 4 cm (status <i>Normal</i>), e a
+última foto mostra a água no pote. O gráfico reúne todas as leituras do dia, inclusive os testes anteriores com a mão. Com o
+sensor inclinado ou perto da borda do pote, as leituras oscilaram entre cerca de 5 e 90 cm por causa de reflexões
+nas paredes; alinhado ao centro, elas ficaram estáveis, com variação de cerca de 1 cm. A Figura 5 é uma das fotos do
+pote enviadas pela placa e gravadas pelo coletor.</p>
+<div class="figura"><img src="evidencias/dashboard.jpg" alt="Dashboard durante o teste" style="width:13cm">
+<div class="legenda">Figura 4. Dashboard com as leituras reais do sensor01 e a última foto, com a placa sobre um pote com água</div></div>
 <div class="figura"><img src="evidencias/foto_esp32cam.jpg" alt="Foto capturada pela ESP32-CAM" style="width:6cm">
-<div class="legenda">Figura 5. Foto JPEG 320 × 240 capturada pela ESP32-CAM e salva pelo coletor</div></div>
+<div class="legenda">Figura 5. Foto JPEG 320 × 240 do pote com água capturada pela ESP32-CAM e salva pelo coletor</div></div>
 <p>Depois da divisão do firmware em tarefas FreeRTOS, o teste foi repetido com a mesma placa. A placa criou as quatro
 tarefas, conectou ao broker na primeira tentativa e manteve a publicação de leituras a cada 2 s e de fotos a cada
 10 s. Para verificar se a nova organização afetava a medição, o sensor ficou parado por 60 s apontado para uma parede a
@@ -218,7 +222,9 @@ a mão aproximada do sensor, as distâncias caíram de cerca de 104 cm para 13,3
 acima de 50% da altura). Na segunda leitura seguida acima do limite, o coletor enviou o e-mail de <i>Alerta</i>. Ao
 afastar a mão para cerca de 17 cm, a primeira leitura abaixo do limite gerou o e-mail informando que o nível voltou
 para <i>Atenção</i>. Os dois e-mails chegaram em poucos segundos, e o coletor continuou recebendo leituras e fotos
-durante o envio. O log está em <code>docs/evidencias/alerta_email.txt</code>.</p>
+durante o envio. O log está em <code>docs/evidencias/alerta_email.txt</code>. No teste com o pote, as leituras
+oscilantes geraram e-mails alternados de <i>Crítico</i> e normalização, porque nessa versão bastava uma leitura abaixo
+do limite para avisar a normalização. A regra foi corrigida para exigir cinco leituras seguidas abaixo do limite.</p>
 
 <h3>3.2. Testes automatizados</h3>
 <p>O repositório possui testes automatizados executados com <code>unittest</code>, resumidos na Tabela 4. Todos
@@ -228,7 +234,7 @@ está definida.</p>
 <div class="legenda-tab">Tabela 4. Testes automatizados</div>
 <table><tr><th>Arquivo</th><th>O que verifica</th><th>Resultado</th></tr>
 <tr><td><code>embarcado/test_coletor.py</code></td><td>Reconexão e reassinatura; payloads inválidos (JSON vazio, lista, bytes inválidos, NaN, booleano); imagem não JPEG e tópico inválido; falha do banco sem interromper as próximas mensagens</td><td>5 testes, todos passam</td></tr>
-<tr><td><code>embarcado/test_alerta_email.py</code></td><td>Mesma regra de nível do dashboard; alerta desligado sem credenciais; leitura isolada não dispara; um e-mail por faixa e aviso de normalização; repetição após o intervalo; sensores independentes; STARTTLS e login; falha de SMTP sem exceção</td><td>8 testes, todos passam</td></tr>
+<tr><td><code>embarcado/test_alerta_email.py</code></td><td>Mesma regra de nível do dashboard; alerta desligado sem credenciais; leitura isolada não dispara; um e-mail por faixa e aviso de normalização; repetição após o intervalo; sensores independentes; STARTTLS e login; falha de SMTP sem exceção; leitura oscilante não gera e-mails alternados</td><td>9 testes, todos passam</td></tr>
 <tr><td><code>embarcado/test_simulador.py</code></td><td>Ciclo de variação da distância do simulador</td><td>1 teste, passa</td></tr>
 <tr><td><code>test/test_dashboard.py</code></td><td>Associação de câmera e foto recente; filtro por sensor; banco indisponível</td><td>3 testes, todos passam</td></tr>
 <tr><td><code>tests/</code></td><td>Regra de alerta combinada e modelo de risco</td><td>12 testes, todos passam</td></tr>
