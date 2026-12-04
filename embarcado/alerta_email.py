@@ -48,7 +48,8 @@ class AlertaEmail:
     def do_ambiente(cls):
         return cls(
             usuario=os.environ.get("ALERTA_EMAIL_USUARIO"),
-            senha=os.environ.get("ALERTA_EMAIL_SENHA"),
+            # A senha de app do Google aparece em blocos ("abcd efgh ..."); os espacos nao fazem parte dela.
+            senha=os.environ.get("ALERTA_EMAIL_SENHA", "").replace(" ", ""),
             destinos=os.environ.get("ALERTA_EMAIL_DESTINO", "").split(","),
             altura_cm=float(os.environ.get("PLUVIA_ALTURA_CM", "30")),
             nivel_minimo=int(os.environ.get("ALERTA_NIVEL_MINIMO", "2")),
