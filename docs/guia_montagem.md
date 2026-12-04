@@ -16,7 +16,7 @@ Testado de 27/10 a 10/11/2026. Esquemático: `schematics/esquematico_pluvia.png`
 
 ## Gravar o firmware
 
-1. Abra no VS Code a pasta que contém o `platformio.ini` (não a pasta de cima).
+1. Abra no VS Code a pasta `esp32-esp8266/`, que contém o `platformio.ini` (não a raiz do repositório).
 2. Escolha o ambiente na barra azul: `env:esp32cam` (projeto) ou `env:teste-camera` (só a câmera).
 3. Com o USB desconectado: tire o fio preto do GND ao lado do 5V e ligue um jumper do **IO0** nesse GND.
    O pino "GND/R" não serve: nessa placa ele não é um GND de verdade.
@@ -28,10 +28,10 @@ Testado de 27/10 a 10/11/2026. Esquemático: `schematics/esquematico_pluvia.png`
 
 1. **Uma vez por computador**, no PowerShell como administrador:
    `New-NetFirewallRule -DisplayName "Pluvia MQTT 1883" -Direction Inbound -Protocol TCP -LocalPort 1883 -Action Allow -Profile Any`
-2. `ipconfig` → IPv4 do Wi-Fi → colocar em `MQTT_BROKER` no `include/secrets.h`, junto com o nome e a senha
+2. `ipconfig` → IPv4 do Wi-Fi → colocar em `MQTT_BROKER` no `esp32-esp8266/include/secrets.h`, junto com o nome e a senha
    da rede (2,4 GHz). Gravar a ESP de novo.
 3. `docker start mosquitto` (na primeira vez, `docker run`, ver README) e conferir com `docker ps`.
-4. Inicie o PostgreSQL e configure `PLUVIA_DB_URL` conforme o README da raiz. Em seguida, execute `$env:PLUVIA_BROKER = "<IPv4>"` e `python src/coletor.py`.
+4. Inicie o PostgreSQL e configure `PLUVIA_DB_URL` conforme o README da raiz. Em seguida, execute `$env:PLUVIA_BROKER = "<IPv4>"` e `python embarcado/coletor.py`.
 5. Na faculdade, se continuar `-2` com o firewall liberado, a rede está isolando os aparelhos: usar o roteador
    do celular em 2,4 GHz e repetir os passos 2 a 4.
 

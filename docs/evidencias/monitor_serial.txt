@@ -1,0 +1,48 @@
+Camera pronta: JPEG 320x240.
+Conectando ao Wi-Fi. Confira include/secrets.h.
+Wi-Fi conectado.
+IP da placa: 192.168.0.191
+Conectando ao MQTT 192.168.0.223:1883...
+MQTT conectado.
+{"sensor_id":"sensor01","distancia_cm":63.45} - publicado
+{"sensor_id":"sensor01","distancia_cm":64.64} - publicado
+Foto: 4122 bytes, publicada
+{"sensor_id":"sensor01","distancia_cm":65.10} - publicado
+{"sensor_id":"sensor01","distancia_cm":86.66} - publicado
+{"sensor_id":"sensor01","distancia_cm":65.50} - publicado
+{"sensor_id":"sensor01","distancia_cm":68.46} - publicado
+{"sensor_id":"sensor01","distancia_cm":64.26} - publicado
+Foto: 3443 bytes, publicada
+{"sensor_id":"sensor01","distancia_cm":65.92} - publicado
+{"sensor_id":"sensor01","distancia_cm":48.21} - publicado
+{"sensor_id":"sensor01","distancia_cm":65.50} - publicado
+{"sensor_id":"sensor01","distancia_cm":89.25} - publicado
+{"sensor_id":"sensor01","distancia_cm":134.73} - publicado
+Foto: 3495 bytes, publicada
+{"sensor_id":"sensor01","distancia_cm":149.51} - publicado
+{"sensor_id":"sensor01","distancia_cm":146.15} - publicado
+{"sensor_id":"sensor01","distancia_cm":14.44} - publicado
+{"sensor_id":"sensor01","distancia_cm":13.89} - publicado
+{"sensor_id":"sensor01","distancia_cm":198.67} - publicado
+Foto: 3488 bytes, publicada
+{"sensor_id":"sensor01","distancia_cm":16.43} - publicado
+{"sensor_id":"sensor01","distancia_cm":11.13} - publicado
+{"sensor_id":"sensor01","distancia_cm":11.23} - publicado
+{"sensor_id":"sensor01","distancia_cm":10.72} - publicado
+{"sensor_id":"sensor01","distancia_cm":11.59} - publicado
+Foto: 3567 bytes, publicada
+{"sensor_id":"sensor01","distancia_cm":7.97} - publicado
+{"sensor_id":"sensor01","distancia_cm":20.29} - publicado
+{"sensor_id":"sensor01","distancia_cm":149.17} - publicado
+{"sensor_id":"sensor01","distancia_cm":199.57} - publicado
+{"sensor_id":"sensor01","distancia_cm":143.25} - publicado
+Foto: 3503 bytes, publicada
+{"sensor_id":"sensor01","distancia_cm":146.24} - publicado
+{"sensor_id":"sensor01","distancia_cm":197.48} - publicado
+{"sensor_id":"sensor01","distancia_cm":196.71} - publicado
+{"sensor_id":"sensor01","distancia_cm":198.79} - publicado
+{"sensor_id":"sensor01","distancia_cm":144.47} - publicado
+Foto: 3449 bytes, publicada
+{"sensor_id":"sensor01","distancia_cm":146.55} - publicado
+{"sensor_id":"sensor01","distancia_cm":197.21} - publicado
+{"sensor_id":"sensor01","distancia_cm":146.60} - publicado

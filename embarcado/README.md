@@ -1,6 +1,6 @@
 ﻿# Embarcados Pluvia
 
-ESP32-CAM AI Thinker com câmera OV2640 e sensor ultrassônico. O firmware está em `embarcado/firmware`, o coletor em `embarcado/coletor.py` e o simulador em `embarcado/simulador.py`. Para arquitetura, tópicos MQTT e execução integrada, consulte `INTEGRACAO.md` na raiz.
+ESP32-CAM AI Thinker com câmera OV2640 e sensor ultrassônico. O firmware está em `esp32-esp8266`, o coletor em `embarcado/coletor.py` e o simulador em `embarcado/simulador.py`. Para arquitetura, tópicos MQTT e execução integrada, consulte `INTEGRACAO.md` na raiz.
 
 ## Executar a infraestrutura
 
@@ -30,8 +30,8 @@ Sem `--quantidade`, publica continuamente; `--intervalo` define o intervalo em s
 
 ## Firmware e montagem
 
-1. Copie `embarcado/firmware/include/secrets.example.h` para `secrets.h` na mesma pasta e preencha Wi-Fi de 2,4 GHz e IP do computador que hospeda o broker. Não use `localhost` na placa.
-2. Dentro de `embarcado/firmware`, compile com `pio run -e esp32cam`; para gravar, use `pio run -e esp32cam -t upload`. O monitor serial usa 9600 baud. Para o teste isolado da câmera, use o ambiente `teste-camera`.
+1. Copie `esp32-esp8266/include/secrets.example.h` para `secrets.h` na mesma pasta e preencha Wi-Fi de 2,4 GHz e IP do computador que hospeda o broker. Não use `localhost` na placa.
+2. Dentro de `esp32-esp8266`, compile com `pio run -e esp32cam`; para gravar, use `pio run -e esp32cam -t upload`. O monitor serial usa 9600 baud. Para o teste isolado da câmera, use o ambiente `teste-camera`.
 3. O código usa TRIG no GPIO14 e ECHO no GPIO15, pinos compartilhados com microSD; não inicializa o cartão. Para HC-SR04 de 5 V, reduza ECHO a 3,3 V com divisor ou conversor, mantenha GND comum e alimentação estável. Confira pinagem e níveis antes de ligar.
 4. O firmware publica uma leitura a cada 2 s e JPEG a cada 10 s enquanto conectado. Câmera e ligações precisam ser validadas na placa. Fotos acumulam no disco.
 
