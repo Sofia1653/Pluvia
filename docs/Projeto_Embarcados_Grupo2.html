@@ -40,7 +40,7 @@ pre { font-family: "Courier New", Courier, monospace; font-size: 9pt; line-heigh
 
 <div class="autores">Beatriz Victória Costa Pinto, Gabrielle Mastellari Velozo, Júlio César Aragão Vilas Bôas,
 Maria Cláudia Rodrigues Corrêa de Oliveira Andrade, Maria Fernanda Oliveira de Moura Duarte,
-Nina Henrique França Fernandes Bento de Sá, Sofia Gomes Tenório, Thiago Vinnícius de Vasconcelos Brayner</div>
+Nina Henrique França Fernandes Bento de Sá, Sofia Gomes Tenório</div>
 <div class="afiliacao">CESAR School – Recife, PE – Brasil<br>
 Disciplina de Sistemas Embarcados – Profs. Bella Nunes e Jymmy Barreto</div>
 
@@ -48,14 +48,15 @@ Disciplina de Sistemas Embarcados – Profs. Bella Nunes e Jymmy Barreto</div>
 urban flooding points in Recife. The prototype uses an AI Thinker ESP32-CAM with an OV2640 camera and an HC-SR04
 ultrasonic sensor. The board measures the distance to the water surface every two seconds, captures an image every
 ten seconds and publishes both over Wi-Fi using MQTT. A Python collector validates the messages, stores readings in
-PostgreSQL and images on disk, and a Streamlit dashboard shows the water level in near real time.</p>
+PostgreSQL and images on disk, sends an e-mail alert when the water level reaches the alert range, and a Streamlit
+dashboard shows the water level in near real time.</p>
 
 <p class="resumo"><b>Resumo.</b> Este artigo apresenta o subsistema embarcado do PLUVIA, uma solução de Internet das
 Coisas para monitoramento de pontos críticos de alagamento no Recife. O protótipo utiliza uma ESP32-CAM AI Thinker
 com câmera OV2640 e sensor ultrassônico HC-SR04. A placa mede a distância até a superfície da água a cada dois
 segundos, captura uma imagem a cada dez segundos e publica os dados por Wi-Fi via MQTT. Um coletor Python valida as
-mensagens, grava as leituras no PostgreSQL e as imagens em disco, e um dashboard Streamlit exibe o nível da água
-quase em tempo real.</p>
+mensagens, grava as leituras no PostgreSQL e as imagens em disco e envia um alerta por e-mail quando o nível da água
+atinge a faixa de alerta, e um dashboard Streamlit exibe o nível da água quase em tempo real.</p>
 
 <h2>1. Introdução</h2>
 <p>Alagamentos urbanos exigem observação local, porque o nível da água pode variar bastante entre pontos próximos.
@@ -147,6 +148,15 @@ vir de um tópico com identificador válido; elas são gravadas em disco, em uma
 indisponível, a falha é registrada no log, a leitura afetada é descartada e o coletor continua processando as
 mensagens seguintes. Para demonstrações sem hardware, o script <code>embarcado/simulador.py</code> publica leituras
 e fotos nos mesmos tópicos da placa.</p>
+<p>Como funcionalidade extra, o coletor envia um alerta por e-mail (<code>embarcado/alerta_email.py</code>). Cada
+leitura válida é convertida em nível de risco pela mesma regra do dashboard (25%, 50% e 75% da altura de montagem).
+Quando o ponto atinge a faixa configurada (por padrão, <i>Alerta</i>) em duas leituras seguidas, o coletor envia um
+e-mail com o nível em centímetros, a porcentagem da altura, o horário e o link do dashboard. A exigência de duas
+leituras evita alarmes causados por um eco falso isolado. Um novo e-mail só é enviado se o nível subir de faixa ou,
+se continuar alto, a cada 10 minutos; quando o nível volta para baixo do limite, o coletor avisa que a situação
+normalizou. O envio usa SMTP com STARTTLS (Gmail com senha de app) em uma <i>thread</i> separada, para que a demora
+do servidor de e-mail não atrase a recepção das leituras, e uma falha de envio é apenas registrada no log. As
+credenciais ficam no arquivo <code>.env</code>, fora do repositório; sem elas, o alerta fica desligado.</p>
 
 <h3>2.5. Dashboard</h3>
 <p>O dashboard (<code>applications/dashboard/app.py</code>) foi feito com Streamlit e consulta diretamente o
@@ -210,6 +220,7 @@ está definida.</p>
 <div class="legenda-tab">Tabela 4. Testes automatizados</div>
 <table><tr><th>Arquivo</th><th>O que verifica</th><th>Resultado</th></tr>
 <tr><td><code>embarcado/test_coletor.py</code></td><td>Reconexão e reassinatura; payloads inválidos (JSON vazio, lista, bytes inválidos, NaN, booleano); imagem não JPEG e tópico inválido; falha do banco sem interromper as próximas mensagens</td><td>5 testes, todos passam</td></tr>
+<tr><td><code>embarcado/test_alerta_email.py</code></td><td>Mesma regra de nível do dashboard; alerta desligado sem credenciais; leitura isolada não dispara; um e-mail por faixa e aviso de normalização; repetição após o intervalo; sensores independentes; STARTTLS e login; falha de SMTP sem exceção</td><td>8 testes, todos passam</td></tr>
 <tr><td><code>embarcado/test_simulador.py</code></td><td>Ciclo de variação da distância do simulador</td><td>1 teste, passa</td></tr>
 <tr><td><code>test/test_dashboard.py</code></td><td>Associação de câmera e foto recente; filtro por sensor; banco indisponível</td><td>3 testes, todos passam</td></tr>
 <tr><td><code>tests/</code></td><td>Regra de alerta combinada e modelo de risco</td><td>12 testes, todos passam</td></tr>
@@ -242,12 +253,12 @@ combinação é feita por regra, tomando o maior entre o nível do modelo e o do
 <h2>5. Conclusão</h2>
 <p>A parte embarcada do PLUVIA implementa um caminho completo de aquisição e visualização: a ESP32-CAM mede a
 distância com o ultrassom e captura imagens, o MQTT transporta os dados até o computador local, o coletor valida e
-persiste os eventos no PostgreSQL e em disco, e o dashboard apresenta o nível da água e a última foto, atualizados a
+persiste os eventos no PostgreSQL e em disco, avisa por e-mail quando o nível atinge a faixa de alerta, e o dashboard apresenta o nível da água e a última foto, atualizados a
 cada 5 s. O firmware é organizado em tarefas FreeRTOS que separam medição, comunicação, câmera e indicador local, e trata as falhas mais relevantes para o protótipo: ausência de eco, falha da câmera, queda do
 Wi-Fi e desconexão do broker.</p>
 <p>Como trabalhos futuros, destacam-se a migração para IPv6, a autenticação e criptografia do broker, a sincronização
-de horário por NTP, o divisor de tensão completo no ECHO, um filtro de mediana nas leituras, a configuração dos limites do LED pelo broker e o envio de
-alertas por mensagem instantânea.</p>
+de horário por NTP, o divisor de tensão completo no ECHO, um filtro de mediana nas leituras, a configuração dos limites do LED pelo broker e o envio dos
+alertas também por aplicativos de mensagem instantânea.</p>
 
 <h2>Declaração de uso de inteligência artificial</h2>
 <p class="declaracao">Declaro que utilizei as ferramentas de Inteligência Artificial ChatGPT e Claude neste
@@ -323,6 +334,6 @@ with psycopg.connect(DB_URL, connect_timeout=3) as conn:
 <pre>cp .env.example .env
 docker compose up -d mosquitto postgres coletor dashboard
 cd esp32-esp8266 &amp;&amp; pio run -e esp32cam -t upload
-python -m unittest embarcado.test_coletor embarcado.test_simulador -v</pre>
+python -m unittest embarcado.test_coletor embarcado.test_alerta_email embarcado.test_simulador -v</pre>
 </body>
 </html>

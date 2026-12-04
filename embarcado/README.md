@@ -37,7 +37,7 @@ Sem `--quantidade`, publica continuamente; `--intervalo` define o intervalo em s
 
 ## Testes e material
 
-`python -m unittest embarcado.test_coletor -v` executa os testes unitários. O teste com banco e broker reais é opcional e descrito em `ROBUSTEZ.md`.
+`python -m unittest embarcado.test_coletor embarcado.test_alerta_email -v` executa os testes unitários. O teste com banco e broker reais é opcional e descrito em `ROBUSTEZ.md`.
 
 - `ROBUSTEZ.md`: limites atuais e proposta de recuperação de leituras.
 - `ROTEIRO.md`: preparação e roteiro para demonstração.

@@ -5,8 +5,8 @@ Tema: **Ciências, vida e ambiente**.
 
 O PLUVIA monitora pontos críticos de alagamento no Recife. Uma ESP32-CAM com sensor ultrassônico HC-SR04
 mede a distância até a superfície da água e fotografa o ponto. Os dados vão por Wi-Fi e MQTT até um broker
-Mosquitto. Um coletor Python valida e grava as leituras no PostgreSQL e as fotos em disco, e um dashboard
-Streamlit mostra o nível da água em tempo real. O modelo de risco por bairro (chuva, maré e histórico) fica
+Mosquitto. Um coletor Python valida e grava as leituras no PostgreSQL e as fotos em disco e manda um alerta por
+e-mail quando o nível da água sobe, e um dashboard Streamlit mostra o nível em tempo real. O modelo de risco por bairro (chuva, maré e histórico) fica
 em [pluvia-ml](https://github.com/ninahffbs/pluvia-ml) e é combinado com o sensor em `src/alerta.py`.
 
 - **Relatório técnico (CSBC):** [`docs/Projeto_Embarcados_Grupo2.pdf`](docs/Projeto_Embarcados_Grupo2.pdf)
@@ -95,6 +95,21 @@ Publica uma leitura a cada 2 s até Ctrl+C. Opções: `--quantidade`, `--interva
 `--foto caminho.jpg`, `--minimo/--maximo/--periodo` (com `--variar`). Também roda como serviço:
 `docker compose --profile simulador up -d simulador`.
 
+## Alerta por e-mail
+
+O coletor envia um e-mail quando o nível da água chega à faixa **Alerta** (50% da altura de montagem) em duas leituras
+seguidas, outro se subir para **Crítico** e um aviso quando o nível volta ao normal. Enquanto continuar alto, repete
+a cada 10 minutos. Para ligar com Gmail:
+
+1. Ative a verificação em 2 etapas da conta Google e gere uma senha de app em
+   https://myaccount.google.com/apppasswords.
+2. No `.env`, preencha `ALERTA_EMAIL_USUARIO`, `ALERTA_EMAIL_SENHA` (a senha de app) e `ALERTA_EMAIL_DESTINO`
+   (um ou mais e-mails separados por vírgula). Os demais ajustes estão comentados no `.env.example`.
+3. Recrie o coletor: `docker compose up -d --build coletor`. O log mostra `Alerta por e-mail: ligado para ...`.
+
+Para testar sem molhar o sensor, aproxime a mão a menos de 15 cm do ultrassom por alguns segundos (com a altura
+padrão de 30 cm) ou rode o simulador com `--distancia 5`.
+
 ## Tópicos MQTT
 
 | Tópico | Publica | Assina | Conteúdo |
@@ -107,7 +122,7 @@ O nível da água é `nivel_agua_cm = PLUVIA_ALTURA_CM - distancia_cm`.
 ## Testes
 
 ```bash
-python -m unittest embarcado.test_coletor embarcado.test_simulador -v
+python -m unittest embarcado.test_coletor embarcado.test_alerta_email embarcado.test_simulador -v
 python -m unittest discover -s tests -v       # alerta e modelo
 python -m unittest discover -s test -v        # dashboard
 ```
@@ -125,5 +140,5 @@ O teste de integração `embarcado/test_integracao_mqtt.py` usa broker e Postgre
 ## Integrantes
 
 Beatriz Victória Costa Pinto · Gabrielle Mastellari Velozo · Júlio César Aragão Vilas Bôas ·
-Sofia Gomes Tenório · Nina Henrique França Fernandes Bento de Sá · Thiago Vinnícius de Vasconcelos Brayner ·
-Maria Cláudia Rodrigues Corrêa de Oliveira Andrade
+Maria Cláudia Rodrigues Corrêa de Oliveira Andrade · Maria Fernanda Oliveira de Moura Duarte ·
+Nina Henrique França Fernandes Bento de Sá · Sofia Gomes Tenório
