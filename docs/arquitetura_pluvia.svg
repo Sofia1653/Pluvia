@@ -56,6 +56,12 @@
   <text x="485" y="170" class="rot">pluvia/+/leituras</text>
   <text x="485" y="275" class="rot">pluvia/+/camera</text>
 
+  <rect x="510" y="90" width="190" height="62" class="caixa" rx="6"/>
+  <text x="605" y="112" class="titulo">Alerta por e-mail</text>
+  <text x="605" y="130" class="txt">alerta_email.py · SMTP (Gmail)</text>
+  <text x="605" y="145" class="txt">Alerta, Crítico e normalização</text>
+  <path d="M605,185 L605,154" class="linha"/>
+
   <rect x="750" y="105" width="200" height="70" class="caixa" rx="6"/>
   <text x="850" y="132" class="titulo">PostgreSQL</text>
   <text x="850" y="152" class="txt">tabela leituras_sensor</text>
