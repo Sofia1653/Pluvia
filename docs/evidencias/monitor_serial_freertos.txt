@@ -1,0 +1,36 @@
+{"sensor_id":"sensor01","distancia_cm":108.29} - publicado
+{"sensor_id":"sensor01","distancia_cm":224.82} - publicado
+{"sensor_id":"sensor01","distancia_cm":107.02} - publicado
+{"sensor_id":"sensor01","distancia_cm":109.97} - publicado
+{"sensor_id":"sensor01","distancia_cm":106.59} - publicado
+Foto: 2730 bytes, publicada
+{"sensor_id":"sensor01","distancia_cm":104.86} - publicado
+{"sensor_id":"sensor01","distancia_cm":107.02} - publicado
+{"sensor_id":"sensor01","distancia_cm":106.16} - publicado
+{"sensor_id":"sensor01","distancia_cm":103.07} - publicado
+Foto: 2731 bytes, publicada
+{"sensor_id":"sensor01","distancia_cm":107.39} - publicado
+{"sensor_id":"sensor01","distancia_cm":106.16} - publicado
+{"sensor_id":"sensor01","distancia_cm":109.11} - publicado
+{"sensor_id":"sensor01","distancia_cm":227.37} - publicado
+{"sensor_id":"sensor01","distancia_cm":108.70} - publicado
+{"sensor_id":"sensor01","distancia_cm":225.28} - publicado
+Foto: 2746 bytes, publicada
+{"sensor_id":"sensor01","distancia_cm":107.44} - publicado
+{"sensor_id":"sensor01","distancia_cm":224.84} - publicado
+{"sensor_id":"sensor01","distancia_cm":107.03} - publicado
+{"sensor_id":"sensor01","distancia_cm":107.02} - publicado
+{"sensor_id":"sensor01","distancia_cm":112.11} - publicado
+Foto: 2714 bytes, publicada
+{"sensor_id":"sensor01","distancia_cm":224.00} - publicado
+{"sensor_id":"sensor01","distancia_cm":107.00} - publicado
+{"sensor_id":"sensor01","distancia_cm":107.00} - publicado
+{"sensor_id":"sensor01","distancia_cm":102.78} - publicado
+{"sensor_id":"sensor01","distancia_cm":105.75} - publicado
+Foto: 2734 bytes, publicada
+{"sensor_id":"sensor01","distancia_cm":102.73} - publicado
+{"sensor_id":"sensor01","distancia_cm":154.80} - publicado
+{"sensor_id":"sensor01","distancia_cm":103.57} - publicado
+{"sensor_id":"sensor01","distancia_cm":108.71} - publicado
+{"sensor_id":"sensor01","distancia_cm":107.02} - publicado
+Foto: 2730 bytes, publicada

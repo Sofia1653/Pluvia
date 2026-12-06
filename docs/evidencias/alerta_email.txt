@@ -1,0 +1,21 @@
+# Teste do alerta por e-mail com a ESP32-CAM real (03/12/2026)
+# Altura de montagem 30 cm: Alerta a partir de 15 cm de agua (distancia <= 15 cm), Critico a partir de 22,5 cm.
+# Mao aproximada do sensor e depois afastada. Log do coletor (fotos omitidas):
+2026-12-03T21:39:42 {'sensor_id': 'sensor01', 'distancia_cm': 104.37}
+2026-12-03T21:39:44 {'sensor_id': 'sensor01', 'distancia_cm': 104.34}
+2026-12-03T21:39:46 {'sensor_id': 'sensor01', 'distancia_cm': 114.15}
+2026-12-03T21:39:50 {'sensor_id': 'sensor01', 'distancia_cm': 19.45}
+2026-12-03T21:39:52 {'sensor_id': 'sensor01', 'distancia_cm': 13.39}
+2026-12-03T21:39:54 {'sensor_id': 'sensor01', 'distancia_cm': 12.66}
+2026-12-03T21:39:56 {'sensor_id': 'sensor01', 'distancia_cm': 12.73}
+Alerta enviado por e-mail: [PLUVIA] Alerta: nível da água subiu em sensor01
+2026-12-03T21:39:58 {'sensor_id': 'sensor01', 'distancia_cm': 17.73}
+2026-12-03T21:40:00 {'sensor_id': 'sensor01', 'distancia_cm': 17.94}
+2026-12-03T21:40:02 {'sensor_id': 'sensor01', 'distancia_cm': 16.38}
+Alerta enviado por e-mail: [PLUVIA] sensor01: nível voltou para Atenção
+2026-12-03T21:40:04 {'sensor_id': 'sensor01', 'distancia_cm': 19.16}
+2026-12-03T21:40:06 {'sensor_id': 'sensor01', 'distancia_cm': 17.36}
+2026-12-03T21:40:08 {'sensor_id': 'sensor01', 'distancia_cm': 16.48}
+2026-12-03T21:40:10 {'sensor_id': 'sensor01', 'distancia_cm': 18.14}
+2026-12-03T21:40:12 {'sensor_id': 'sensor01', 'distancia_cm': 111.63}
+2026-12-03T21:40:14 {'sensor_id': 'sensor01', 'distancia_cm': 108.1}

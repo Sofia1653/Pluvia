@@ -1,84 +1,145 @@
-# PLUVIA — sistema embarcado (Grupo 2)
+# PLUVIA — monitoramento de alagamentos com ESP32-CAM (Grupo 2)
 
-O PLUVIA estima o risco de alagamento em pontos críticos do Recife cruzando chuva, maré e histórico de
-ocorrências com um modelo de Machine Learning. Este repositório tem a parte embarcada: uma ESP32-CAM com
-sensor ultrassônico e câmera que mede o nível da água e fotografa o ponto, enviando tudo por MQTT, mais o
-coletor e o dashboard. O modelo de risco por bairro fica em [pluvia-ml](https://github.com/ninahffbs/pluvia-ml).
+Projeto da disciplina **Sistemas Embarcados** (CESAR School), professores Bella Nunes e Jymmy Barreto.
+Tema: **Ciências, vida e ambiente**.
+
+O PLUVIA monitora pontos críticos de alagamento no Recife. Uma ESP32-CAM com sensor ultrassônico HC-SR04
+mede a distância até a superfície da água e fotografa o ponto. Os dados vão por Wi-Fi e MQTT até um broker
+Mosquitto. Um coletor Python valida e grava as leituras no PostgreSQL e as fotos em disco e manda um alerta por
+e-mail quando o nível da água sobe, e um dashboard Streamlit mostra o nível em tempo real. O modelo de risco por bairro (chuva, maré e histórico) fica
+em [pluvia-ml](https://github.com/ninahffbs/pluvia-ml) e é combinado com o sensor em `src/alerta.py`.
+
+- **Relatório técnico (CSBC):** [`docs/Projeto_Embarcados_Grupo2.pdf`](docs/Projeto_Embarcados_Grupo2.pdf)
+- **Esquemático:** [`schematics/esquematico_pluvia.png`](schematics/esquematico_pluvia.png)
+- **Guia de montagem e problemas comuns:** [`docs/guia_montagem.md`](docs/guia_montagem.md)
+- **Evidências do teste de bancada:** [`docs/evidencias/`](docs/evidencias/) (monitor serial, MQTT, banco, foto, dashboard e alerta por e-mail)
 
 ![Arquitetura](docs/arquitetura_pluvia.png)
 
-## Estrutura
+## Estrutura do repositório
 
-O mapa completo de pastas está em [`docs/estrutura.md`](docs/estrutura.md). O protótipo visual independente fica em `frontend/`; o dashboard operacional continua em `applications/dashboard/`.
+```
+├── README.md
+├── docs/                  # Relatório em PDF (CSBC), guia de montagem, arquitetura
+├── applications/
+│   ├── api/               # API FastAPI (leituras, risco e imagens)
+│   └── dashboard/         # Dashboard Streamlit (nível da água e análise das fotos)
+├── esp32-esp8266/         # Firmware da ESP32-CAM (PlatformIO, tarefas FreeRTOS)
+├── schematics/            # Esquemático das ligações (PNG e SVG)
+├── embarcado/             # Coletor MQTT, simulador da placa, testes e Mosquitto
+├── src/                   # Preparação de dados, modelo e regra de alerta combinada
+├── dags/                  # DAG do Airflow
+├── notebooks/, reports/   # Experimentos de ML e prints do MLflow
+├── schema.sql, migrations/# Estrutura do banco PostgreSQL
+└── docker-compose.yml     # Mosquitto, PostgreSQL, coletor, API, dashboard, MLflow, Airflow
+```
 
-| Caminho | Conteúdo |
-|---|---|
-| `embarcado/firmware/` | Firmware da ESP32-CAM (sensor + câmera + MQTT) |
-| `src/teste_camera.cpp` | Teste isolado da câmera (foto no navegador, sem MQTT) |
-| `embarcado/firmware/include/secrets.example.h` | Modelo de configuração de rede do firmware |
-| `embarcado/coletor.py` | Assina o broker e salva leituras no PostgreSQL e fotos em `data/imagens/` |
-| `embarcado/simulador.py` | Simula a ESP32 publicando leituras e, opcionalmente, uma foto via MQTT |
-| `frontend/` | Protótipo visual independente, sem broker ou hardware |
-| `applications/dashboard/` | Dashboard Streamlit com nível da água e análise das fotos por IA |
-| `schematics/` | Esquemático das ligações |
-| `docs/` | Guia de montagem, gravação e solução de problemas; diagrama da arquitetura |
-| `test/test_coletor.py` | Testes do coletor |
+Mais detalhes em [`docs/estrutura.md`](docs/estrutura.md) e [`INTEGRACAO.md`](INTEGRACAO.md).
+
+## Requisitos
+
+**Hardware**
+
+| Componente | Função | Ligação |
+|---|---|---|
+| ESP32-CAM AI Thinker (OV2640) | Processamento, Wi-Fi, MQTT e câmera | Alimentação estável de 5 V |
+| HC-SR04 | Distância até a água | TRIG → GPIO14, ECHO → GPIO15 (via resistor), VCC 5 V, GND comum |
+| Conversor USB-serial FTDI | Gravação e monitor serial | RX/TX cruzados, GND comum, jumper em 5 V |
+| Protoboard, jumpers, resistores | Montagem | — |
+
+GPIO14 e GPIO15 são compartilhados com o microSD: opere **sem cartão** inserido.
+
+**Software**
+
+- VSCode + PlatformIO (firmware)
+- Docker e Docker Compose (Mosquitto, PostgreSQL e demais serviços)
+- Python 3.11+
 
 ## Como rodar
 
-1. Crie `embarcado/firmware/include/secrets.h` a partir do exemplo, com a rede Wi-Fi (2,4 GHz) e o IP do computador do broker.
-2. Grave o firmware com o PlatformIO (ambiente `esp32cam`; veja o passo a passo em `docs/guia_montagem.md`).
-3. Broker: `docker run -d --name mosquitto -p 1883:1883 eclipse-mosquitto mosquitto -c /mosquitto-no-auth.conf`
-   (depois, só `docker start mosquitto`). No Windows, libere a porta 1883 no firewall (comando no guia).
-4. Banco: copie `.env.example` para `.env`, escolha uma senha e execute `docker compose up -d postgres`.
-   A tabela e criada automaticamente na primeira inicializacao do volume.
-5. Instale as dependencias com `pip install -r requirements.txt`. Configure `PLUVIA_DB_URL`
-   para `postgresql://pluvia:SENHA@localhost:5432/pluvia`, usando a senha escolhida (caracteres especiais
-   na URL devem ser codificados). No PowerShell: `$env:PLUVIA_DB_URL = 'postgresql://pluvia:SENHA@localhost:5432/pluvia'`.
-6. Coletor: `python embarcado/coletor.py` (outro computador: defina `PLUVIA_BROKER` com o IP dele).
-7. Dashboard: `pip install -r applications/dashboard/requirements.txt`, configure a mesma `PLUVIA_DB_URL` no terminal e execute
-   `streamlit run applications/dashboard/app.py`.
+### 1. Firmware
 
-As leituras novas ficam no banco; o CSV antigo nao e importado automaticamente. As imagens continuam em disco.
-Se o banco ficar indisponivel, a leitura que falhar sera informada no log e nao sera reenviada; o coletor
-continua tentando salvar as proximas mensagens. Para testar: `python -m unittest discover -s test -v`.
+1. Copie `esp32-esp8266/include/secrets.example.h` para `secrets.h` na mesma pasta e preencha a rede Wi-Fi
+   (2,4 GHz) e o IPv4 do computador que hospeda o broker (nunca `localhost`).
+2. Dentro de `esp32-esp8266/`, grave com `pio run -e esp32cam -t upload` e acompanhe com
+   `pio device monitor` (9600 baud). O ambiente `teste-camera` grava um teste isolado da câmera e do
+   ultrassom, sem MQTT. O passo a passo com fotos está em `docs/guia_montagem.md`.
 
-## Simulacao e teste de integracao
+### 2. Infraestrutura (Docker)
 
-Com o broker e o banco iniciados e o coletor conectado, execute em outro terminal:
-
-```powershell
-python src/simulador.py --broker 127.0.0.1 --sensor simulador01 --distancia 20
+```bash
+cp .env.example .env              # troque as senhas
+docker compose up -d mosquitto postgres coletor dashboard
 ```
 
-O simulador envia uma leitura a cada dois segundos ate Ctrl+C. Para uma demonstracao curta, acrescente
-`--quantidade 5`; para enviar uma imagem JPEG existente, acrescente `--foto caminho/para/foto.jpg`.
-Use `--intervalo` e `--porta` para mudar a frequencia e a porta do broker. As leituras simuladas ficam
-no banco identificadas pelo nome do sensor, e as fotos sao salvas pelo coletor na pasta desse sensor.
+O dashboard fica em http://localhost:8501. No Windows, libere a porta 1883 no firewall (comando no guia).
+Para subir tudo, inclusive API (porta 8000), MLflow (5000) e Airflow (8080): `docker compose up -d`.
 
-O teste automatizado usa broker e PostgreSQL reais com `schema.sql` ja aplicado. Em um banco de teste,
-configure no PowerShell e execute:
+### 3. Sem Docker (opcional)
 
-```powershell
-$env:PLUVIA_TEST_DB_URL = 'postgresql://pluvia:SENHA@localhost:5432/pluvia'
-$env:PLUVIA_TEST_BROKER = '127.0.0.1'
-python -m unittest discover -s test -v
+```bash
+pip install -r requirements.txt
+export PLUVIA_DB_URL=postgresql://pluvia:SENHA@localhost:5432/pluvia
+python embarcado/coletor.py                         # PLUVIA_BROKER define o IP do broker
+pip install -r applications/dashboard/requirements.txt
+streamlit run applications/dashboard/app.py
 ```
 
-Se necessario, defina `PLUVIA_TEST_BROKER_PORTA`. O teste cria um identificador de sensor exclusivo e
-remove suas leituras ao terminar. Sem `PLUVIA_TEST_DB_URL`, somente esse teste de integracao e pulado.
-Ele usa as funcoes reais do coletor, mas nao exige um processo separado do coletor. Para a demonstracao
-manual, execute o coletor e o simulador em terminais separados.
+### 4. Simulador (plano B sem hardware)
+
+```bash
+python embarcado/simulador.py --broker 127.0.0.1 --sensor simulador01 --variar
+```
+
+Publica uma leitura a cada 2 s até Ctrl+C. Opções: `--quantidade`, `--intervalo`, `--distancia`,
+`--foto caminho.jpg`, `--minimo/--maximo/--periodo` (com `--variar`). Também roda como serviço:
+`docker compose --profile simulador up -d simulador`.
+
+## Alerta por e-mail
+
+O coletor envia um e-mail quando o nível da água chega à faixa **Alerta** (50% da altura de montagem) em duas leituras
+seguidas, outro se subir para **Crítico** e um aviso quando o nível fica abaixo do limite por 5 leituras
+seguidas (10 s). Enquanto continuar alto, repete
+a cada 10 minutos. Para ligar com Gmail:
+
+1. Ative a verificação em 2 etapas da conta Google e gere uma senha de app em
+   https://myaccount.google.com/apppasswords.
+2. No `.env`, preencha `ALERTA_EMAIL_USUARIO`, `ALERTA_EMAIL_SENHA` (a senha de app) e `ALERTA_EMAIL_DESTINO`
+   (um ou mais e-mails separados por vírgula). Os demais ajustes estão comentados no `.env.example`.
+3. Recrie o coletor: `docker compose up -d --build coletor`. O log mostra `Alerta por e-mail: ligado para ...`.
+
+Para testar sem molhar o sensor, aproxime a mão a menos de 15 cm do ultrassom por alguns segundos (com a altura
+padrão de 30 cm) ou rode o simulador com `--distancia 5`.
 
 ## Tópicos MQTT
 
 | Tópico | Publica | Assina | Conteúdo |
 |---|---|---|---|
-| `pluvia/sensor01/leituras` | ESP32-CAM | coletor | JSON `{"sensor_id":"PLUVIA_01","distancia_cm":12.34}` a cada 2 s |
+| `pluvia/sensor01/leituras` | ESP32-CAM | coletor | JSON `{"sensor_id":"sensor01","distancia_cm":12.34}` a cada 2 s |
 | `pluvia/sensor01/camera` | ESP32-CAM | coletor | JPEG 320×240 (≈3–5 KB) a cada 10 s |
+
+O nível da água é `nivel_agua_cm = PLUVIA_ALTURA_CM - distancia_cm`.
+
+## Testes
+
+```bash
+python -m unittest embarcado.test_coletor embarcado.test_alerta_email embarcado.test_simulador -v
+python -m unittest discover -s tests -v       # alerta e modelo
+python -m unittest discover -s test -v        # dashboard
+```
+
+O teste de integração `embarcado/test_integracao_mqtt.py` usa broker e PostgreSQL reais e só roda com
+`PLUVIA_TEST_DB_URL` (e opcionalmente `PLUVIA_TEST_BROKER`) definidas; detalhes em `embarcado/ROBUSTEZ.md`.
+
+## Limitações conhecidas
+
+- Comunicação em IPv4; IPv6 não foi implementado.
+- Broker sem autenticação e sem TLS (uso apenas em rede controlada).
+- Timestamp atribuído na recepção, não pela placa (sem NTP).
+- Limiares de nível provisórios, a calibrar no local de instalação.
 
 ## Integrantes
 
 Beatriz Victória Costa Pinto · Gabrielle Mastellari Velozo · Júlio César Aragão Vilas Bôas ·
-Sofia Gomes Tenório · Nina Henrique França Fernandes Bento de Sá · Thiago Vinnícius de Vasconcelos Brayner ·
-Maria Cláudia Rodrigues Corrêa de Oliveira Andrade
+Maria Cláudia Rodrigues Corrêa de Oliveira Andrade · Maria Fernanda Oliveira de Moura Duarte ·
+Nina Henrique França Fernandes Bento de Sá · Sofia Gomes Tenório
