@@ -5,7 +5,7 @@
 3. gravar_previsoes: uma linha por bairro em previsoes (com cenario, modelo, versao e as variaveis usadas).
 
 Roda de hora em hora, 10 minutos depois da pluvia_clima. Disparo manual aceita parametros:
-  cenario: real (padrao) | chuva_moderada | chuva_forte  -> para demonstracao; fica gravado em previsoes.cenario
+  cenario: real (padrao) | chuva_moderada | chuva_forte | chuva_extrema  -> para demonstracao; fica gravado em previsoes.cenario
   modelo:  B (padrao, so acumulados de chuva) | A (usa tambem a chuva do dia e o pico horario)
 Falha, em vez de prever com valores imputados, se faltar chuva ou mare. A DAG nasce pausada: ative-a na interface.
 """

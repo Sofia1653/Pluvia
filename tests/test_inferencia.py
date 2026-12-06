@@ -80,6 +80,23 @@ class CenariosTest(unittest.TestCase):
         self.assertAlmostEqual(f["chuva_d1_mm"], 60.0, places=1)
         self.assertAlmostEqual(f["chuva_ult3d_mm"], 60 + 35 + 20, places=1)
 
+    def test_chuva_extrema_fica_dentro_do_maximo_observado_no_treino(self):
+        # maximos do INMET A301 em 2014-2021 (dataset de treino): dia 166, 3 dias 263, 7 dias 321, 30 dias 585, 45,6 mm/h
+        f = chuva.features_chuva(cenarios.aplicar_cenario(chuva_zero(), DIA, "chuva_extrema"), DIA)
+        self.assertLessEqual(f["chuva_dia_mm"], 166)
+        self.assertLessEqual(f["chuva_max_1h_mm"], 45.6)
+        self.assertLessEqual(f["chuva_ult3d_mm"], 263)
+        self.assertLessEqual(f["chuva_ult7d_mm"], 321)
+        self.assertLessEqual(f["chuva_ult30d_mm"], 585)
+        self.assertGreater(f["chuva_ult3d_mm"], 200)                           # e e de fato extremo: ~p99,9 do treino
+        self.assertGreater(f["chuva_ult30d_mm"], 400)                          # periodo chuvoso, nao so uma tempestade
+
+    def test_cada_cenario_mais_forte_acumula_mais(self):
+        totais = [chuva.features_chuva(cenarios.aplicar_cenario(chuva_zero(), DIA, n), DIA)["chuva_ult30d_mm"]
+                  for n in ("real", "chuva_moderada", "chuva_forte", "chuva_extrema")]
+        self.assertEqual(totais, sorted(totais))
+        self.assertEqual(len(set(totais)), 4)
+
     def test_nome_desconhecido_e_erro(self):
         with self.assertRaises(ValueError):
             cenarios.aplicar_cenario({}, DIA, "dilubio")

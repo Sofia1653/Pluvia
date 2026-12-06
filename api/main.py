@@ -4,7 +4,7 @@ import os
 import socket
 import urllib.request
 import logging
-from datetime import datetime, date
+from datetime import datetime, date, timedelta, timezone
 from typing import Any, Literal, Optional
 from functools import lru_cache
 from io import BytesIO
@@ -20,6 +20,7 @@ from fastapi import FastAPI, HTTPException, Query, UploadFile, File
 from pydantic import BaseModel, Field, ConfigDict
 from PIL import Image, UnidentifiedImageError
 from classificador import classificar
+import fusao
 
 DB_URL = os.environ.get("PLUVIA_DB_URL")
 BROKER = os.environ.get("PLUVIA_BROKER", "mosquitto")
@@ -32,6 +33,8 @@ MODEL_ALIAS = os.environ.get("PLUVIA_MODEL_ALIAS", "campeao")
 MODEL_NAME_B = os.environ.get("PLUVIA_MODEL_NAME_B", "risco_alagamento_cenario_B")
 MODELOS_POR_CENARIO = {"A": MODEL_NAME, "B": MODEL_NAME_B}
 LIMITE_LOTE = 500
+UTC_RECIFE = timezone(timedelta(hours=-3))      # Recife nao tem horario de verao
+CLASSES_FOTO = ["lixo", "agua", "normal", "fora"]
 
 LIMITE_IMAGEM = 10 * 1024 * 1024
 
@@ -67,14 +70,31 @@ class RiscoRequest(BaseModel):
 
     bairro: str = Field(min_length=1, max_length=100)
     data: date
+    cenario: str = Field(
+        "real", min_length=1, max_length=40, pattern=r"^[a-z_]+$",
+        description="real, ou o cenario de chuva da demonstracao usado pela DAG (ex.: chuva_forte)"
+    )
 
 
 class RiscoResponse(BaseModel):
     bairro: str
     data: date
+    cenario: str
     probabilidade: float = Field(ge=0, le=1)
-    nivel_risco: int = Field(ge=0, le=3)
+    nivel_risco: int = Field(ge=0, le=3, description="nivel do MODELO (igual a nivel_modelo; mantido por compatibilidade)")
+    nivel_modelo: int = Field(ge=0, le=3)
+    nivel_sensor: Optional[int] = Field(None, ge=0, le=3, description="pelo nivel da agua medido; nulo sem leitura recente")
+    nivel_foto: Optional[int] = Field(None, ge=0, le=3, description="pela classe da foto; nulo sem foto classificada recente")
+    nivel_final: int = Field(ge=0, le=3, description="maior dos niveis disponiveis")
+    origens_final: list[str] = Field(description="fontes que determinam o nivel final (vazio se nenhuma indica risco)")
+    fonte_modelo: Literal["previsoes", "historico"]
+    previsao_gerada_em: Optional[datetime]
     nivel_agua_cm: Optional[float]
+    sensor_status: Literal["ok", "desatualizado", "sem_leitura"]
+    medido_em: Optional[datetime]
+    foto_classe: Optional[str]
+    foto_confianca: Optional[float]
+    foto_em: Optional[datetime]
     modelo: str
     versao: str
 
@@ -170,23 +190,57 @@ def buscar_dados_bairro(bairro, data):
     return pd.DataFrame(linhas)
 
 
-def buscar_nivel_agua(bairro, data):
+def buscar_previsao(bairro, data, cenario):
+    """Previsao mais recente gravada pela DAG pluvia_inferencia para o bairro, a data e o cenario."""
     sql = """
-        SELECT l.nivel_agua_cm
+        SELECT p.probabilidade, p.nivel_risco, p.modelo_nome, p.modelo_versao, p.gerada_em
+        FROM previsoes p JOIN unidades u ON u.unidade_id = p.unidade_id
+        WHERE LOWER(u.nome_exibicao) = LOWER(%s) AND p.data_alvo = %s AND p.cenario = %s
+        ORDER BY p.gerada_em DESC LIMIT 1
+    """
+
+    with psycopg.connect(DB_URL, connect_timeout=3) as conexao:
+        return conexao.execute(sql, (bairro, data, cenario)).fetchone()
+
+
+def buscar_leitura(bairro, data):
+    """Ultima leitura de nivel do dia (dia local) nos sensores do bairro: (nivel_agua_cm, ts_utc) ou None."""
+    sql = """
+        SELECT l.nivel_agua_cm, l.ts_utc
         FROM leituras_sensor l
         JOIN unidades u ON l.unidade_id = u.unidade_id
         WHERE LOWER(u.nome_exibicao) = LOWER(%s)
         AND (l.ts_utc AT TIME ZONE 'America/Recife')::date = %s
+        AND l.nivel_agua_cm IS NOT NULL
         ORDER BY l.ts_utc DESC
         LIMIT 1
     """
 
     with psycopg.connect(DB_URL, connect_timeout=3) as conexao:
-        leitura = conexao.execute(
-            sql, (bairro, data)
-        ).fetchone()
+        return conexao.execute(sql, (bairro, data)).fetchone()
 
-    return leitura[0] if leitura else None
+
+def buscar_foto(bairro, data):
+    """Ultima foto ja classificada do dia nos sensores do bairro: (classe, confianca, ts_utc) ou None."""
+    sql = """
+        SELECT f.classe, f.confianca, f.ts_utc
+        FROM fotos_sensor f
+        JOIN sensores s ON s.sensor_id = f.sensor_id
+        JOIN unidades u ON u.unidade_id = s.unidade_id
+        WHERE LOWER(u.nome_exibicao) = LOWER(%s)
+        AND (f.ts_utc AT TIME ZONE 'America/Recife')::date = %s
+        AND f.classe = ANY(%s)
+        ORDER BY f.ts_utc DESC
+        LIMIT 1
+    """
+
+    with psycopg.connect(DB_URL, connect_timeout=3) as conexao:
+        return conexao.execute(sql, (bairro, data, CLASSES_FOTO)).fetchone()
+
+
+def _recente(medido_em, agora, hoje, data, idade_max_s):
+    """Para o dia de hoje a medida precisa ser recente (sensor offline nao vale); para outros dias vale a do dia."""
+    return data != hoje or (agora - medido_em).total_seconds() <= idade_max_s
 
 
 @app.get(
@@ -255,6 +309,18 @@ def leituras(
     ]
 
 
+def _cenario_do_modelo(nome):
+    return "B" if nome.endswith("_cenario_B") else "A"
+
+
+def _metricas_do_cenario(metricas, cenario):
+    """O run ligado ao modelo guarda as metricas dos dois cenarios com prefixo (A_pr_auc, B_pr_auc): devolve so as
+    do cenario do modelo, sem o prefixo (pr_auc). Se o run nao usa prefixo, devolve como esta."""
+    prefixo = f"{cenario}_"
+    do_cenario = {k[len(prefixo):]: v for k, v in metricas.items() if k.startswith(prefixo)}
+    return do_cenario or metricas
+
+
 @app.get("/metricas", summary="Metricas do modelo ativo")
 def metricas():
     try:
@@ -307,9 +373,10 @@ def metricas():
             "modelo": MODEL_NAME,
             "versao": modelo.version,
             "alias": MODEL_ALIAS,
+            "cenario": _cenario_do_modelo(MODEL_NAME),
             "run_id_metricas": run.info.run_id,
             "metricas_vinculadas_ao_modelo": vinculo_direto,
-            "metricas": run.data.metrics
+            "metricas": _metricas_do_cenario(run.data.metrics, _cenario_do_modelo(MODEL_NAME))
         }
 
     except HTTPException:
@@ -327,39 +394,86 @@ def metricas():
 @app.post(
     "/risco",
     response_model=RiscoResponse,
-    summary="Previsao de risco de alagamento"
+    summary="Risco de alagamento de um bairro e dia: modelo, sensor e foto"
 )
 def risco(requisicao: RiscoRequest):
     try:
-        df = buscar_dados_bairro(
-            requisicao.bairro,
-            requisicao.data
-        )
+        agora = datetime.now(timezone.utc)
+        hoje = agora.astimezone(UTC_RECIFE).date()
 
-        versao = client.get_model_version_by_alias(
-            MODEL_NAME, MODEL_ALIAS
-        )
+        previsao = buscar_previsao(requisicao.bairro, requisicao.data, requisicao.cenario)
 
-        modelo = carregar_modelo(
-            MODEL_NAME, versao.version
-        )
+        if previsao:
+            probabilidade, nivel_modelo, modelo_nome, versao, gerada_em = previsao
+            fonte = "previsoes"
+        elif requisicao.cenario != "real":
+            raise HTTPException(
+                status_code=404,
+                detail=f"Nao ha previsao do cenario {requisicao.cenario} para o bairro e data informados"
+            )
+        elif requisicao.data >= hoje:
+            raise HTTPException(
+                status_code=404,
+                detail="Ainda nao ha previsao para o bairro e data (a DAG pluvia_inferencia gera a de hoje)"
+            )
+        else:
+            df = buscar_dados_bairro(requisicao.bairro, requisicao.data)
 
-        probabilidade = float(modelo.prever(df)[0])
-        nivel = int(modelo.nivel(df)[0])
+            versao_modelo = client.get_model_version_by_alias(
+                MODEL_NAME, MODEL_ALIAS
+            )
 
-        nivel_agua = buscar_nivel_agua(
-            requisicao.bairro,
-            requisicao.data
-        )
+            modelo = carregar_modelo(
+                MODEL_NAME, versao_modelo.version
+            )
+
+            probabilidade = float(modelo.prever(df)[0])
+            nivel_modelo = int(modelo.nivel(df)[0])
+            modelo_nome, versao, gerada_em = MODEL_NAME, versao_modelo.version, None
+            fonte = "historico"
+
+        leitura = buscar_leitura(requisicao.bairro, requisicao.data)
+        foto = buscar_foto(requisicao.bairro, requisicao.data)
+
+        nivel_agua, medido_em = leitura if leitura else (None, None)
+        sensor_status = "sem_leitura"
+        nivel_sensor = None
+
+        if leitura:
+            if _recente(medido_em, agora, hoje, requisicao.data, fusao.IDADE_MAX_LEITURA_S):
+                sensor_status, nivel_sensor = "ok", fusao.nivel_agua(nivel_agua)
+            else:
+                sensor_status = "desatualizado"
+
+        classe, confianca, foto_em = foto if foto else (None, None, None)
+        nivel_da_foto = None
+
+        if foto and _recente(foto_em, agora, hoje, requisicao.data, fusao.IDADE_MAX_FOTO_S):
+            nivel_da_foto = fusao.nivel_foto(classe, confianca)
+
+        fundido = fusao.fundir(int(nivel_modelo), nivel_sensor, nivel_da_foto)
 
         return RiscoResponse(
             bairro=requisicao.bairro,
             data=requisicao.data,
-            probabilidade=probabilidade,
-            nivel_risco=nivel,
+            cenario=requisicao.cenario,
+            probabilidade=float(probabilidade),
+            nivel_risco=int(nivel_modelo),
+            nivel_modelo=int(nivel_modelo),
+            nivel_sensor=nivel_sensor,
+            nivel_foto=nivel_da_foto,
+            nivel_final=fundido["nivel_final"],
+            origens_final=fundido["origens"],
+            fonte_modelo=fonte,
+            previsao_gerada_em=gerada_em,
             nivel_agua_cm=nivel_agua,
-            modelo=MODEL_NAME,
-            versao=versao.version
+            sensor_status=sensor_status,
+            medido_em=medido_em,
+            foto_classe=classe,
+            foto_confianca=confianca,
+            foto_em=foto_em,
+            modelo=modelo_nome,
+            versao=str(versao)
         )
 
     except HTTPException:

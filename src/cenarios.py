@@ -9,11 +9,20 @@ from datetime import datetime, timedelta, timezone
 
 from mare import UTC_RECIFE
 
-# total de chuva (mm) por dia, a contar de hoje (0), e como ele se espalha pelas horas locais da tarde
+def _com_fundo(topo, fundo_mm, ate=29):
+    """`topo` (dias 0..n) mais `fundo_mm` por dia ate o dia `ate`: um periodo chuvoso, nao so uma tempestade isolada."""
+    return {**topo, **{k: fundo_mm for k in range(len(topo), ate + 1)}}
+
+
+# total de chuva (mm) por dia, a contar de hoje (0), e como ele se espalha pelas horas locais da tarde.
+# chuva_forte e chuva_moderada sao tempestades isoladas num mes seco. chuva_extrema e coerente com os eventos mais fortes
+# do treino (INMET A301, 2014-2021): ontem 100 mm (max 166), 3 dias 240 mm (max 263), 7 dias ~270 mm (max 321),
+# 30 dias ~450 mm (max 585) e pico de 44 mm/h (max 45,6). Nao passa de nenhum maximo observado.
 CENARIOS = {
     "real": None,
     "chuva_moderada": {0: 25.0, 1: 20.0, 2: 10.0},
     "chuva_forte": {0: 70.0, 1: 60.0, 2: 35.0, 3: 20.0},
+    "chuva_extrema": _com_fundo({0: 110.0, 1: 100.0, 2: 80.0, 3: 50.0}, 8.0),
 }
 DISTRIBUICAO = {14: 0.2, 15: 0.4, 16: 0.3, 17: 0.1}      # hora local -> fracao do total do dia (pico as 15h)
 
