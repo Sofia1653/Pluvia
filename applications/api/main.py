@@ -4,6 +4,9 @@ import os
 import socket
 import urllib.request
 import logging
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from datetime import datetime, date
 from typing import Optional
 from functools import lru_cache
@@ -17,6 +20,7 @@ import psycopg
 from psycopg.rows import dict_row
 from mlflow.tracking import MlflowClient
 from fastapi import FastAPI, HTTPException, Query, UploadFile, File
+from fastapi.responses import Response
 from pydantic import BaseModel, Field, ConfigDict
 from PIL import Image, UnidentifiedImageError
 from classificador import classificar
@@ -233,60 +237,72 @@ def leituras(
     ]
 
 
+def _avaliacao_modelo():
+    versao = client.get_model_version_by_alias(
+        MODEL_NAME, MODEL_ALIAS
+    )
+
+    cenarios = {
+        "risco_alagamento": "A",
+        "risco_alagamento_cenario_B": "B"
+    }
+
+    cenario = cenarios.get(MODEL_NAME)
+
+    if cenario is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Cenario de avaliacao desconhecido"
+        )
+
+    caminho = f"relatorios/ficha_{MODEL_NAME}.json"
+
+    with TemporaryDirectory() as pasta:
+        arquivo = client.download_artifacts(
+            versao.run_id, caminho, pasta
+        )
+
+        ficha = json.loads(
+            Path(arquivo).read_text(encoding="utf-8")
+        )
+
+    if ficha.get("nome") != MODEL_NAME or ficha.get("cenario") != cenario:
+        raise HTTPException(
+            status_code=503,
+            detail="Ficha do modelo inconsistente"
+        )
+
+    run_id = ficha.get("avaliacao_run_id")
+
+    if not run_id:
+        raise HTTPException(
+            status_code=404,
+            detail="Modelo sem vinculo com a avaliacao"
+        )
+
+    run = client.get_run(run_id)
+
+    if not run.data.metrics:
+        raise HTTPException(
+            status_code=404,
+            detail="Metricas nao encontradas"
+        )
+
+    return versao, run, cenario
+
+
 @app.get("/metricas", summary="Metricas do modelo ativo")
 def metricas():
     try:
-        modelo = client.get_model_version_by_alias(
-            MODEL_NAME, MODEL_ALIAS
-        )
-
-        run = client.get_run(modelo.run_id)
-        vinculo_direto = True
-
-        if not run.data.metrics:
-            vinculo_direto = False
-
-            nomes_runs = {
-                "risco_alagamento": "final_logistica_cenarioA",
-                "risco_alagamento_cenario_B": "final_logistica_cenarioB"
-            }
-
-            nome_run = nomes_runs.get(MODEL_NAME)
-
-            experimento = client.get_experiment_by_name(
-                "alagamento_modelagem"
-            )
-
-            if not experimento or not nome_run:
-                raise HTTPException(
-                    status_code=404,
-                    detail="Metricas nao encontradas"
-                )
-
-            runs = client.search_runs(
-                experiment_ids=[experimento.experiment_id],
-                filter_string=(
-                    f"tags.mlflow.runName = '{nome_run}' "
-                    "AND attributes.status = 'FINISHED'"
-                ),
-                order_by=["attributes.start_time DESC"],
-                max_results=1
-            )
-
-            if not runs or not runs[0].data.metrics:
-                raise HTTPException(
-                    status_code=404,
-                    detail="Metricas nao encontradas"
-                )
-
-            run = runs[0]
+        versao, run, cenario = _avaliacao_modelo()
 
         return {
             "modelo": MODEL_NAME,
-            "versao": modelo.version,
+            "versao": versao.version,
             "alias": MODEL_ALIAS,
+            "cenario": cenario,
             "run_id_metricas": run.info.run_id,
-            "metricas_vinculadas_ao_modelo": vinculo_direto,
+            "metricas_vinculadas_ao_modelo": True,
             "metricas": run.data.metrics
         }
 
@@ -298,7 +314,52 @@ def metricas():
 
         raise HTTPException(
             status_code=503,
-            detail="Metricas do modelo indisponiveis"
+            detail="Avaliacao do modelo indisponivel"
+        )
+
+
+@app.get(
+    "/metricas/painel",
+    summary="Painel de avaliacao do modelo ativo",
+    responses={200: {"content": {"image/png": {}}}},
+    response_class=Response
+)
+def painel_metricas(
+    versao: str = Query(...),
+    run_id: str = Query(...)
+):
+    try:
+        ativa, run, cenario = _avaliacao_modelo()
+
+        if versao != ativa.version or run_id != run.info.run_id:
+            raise HTTPException(
+                status_code=409,
+                detail="Modelo alterado; consulte as metricas novamente"
+            )
+
+        caminho = f"figuras/painel_final_{cenario}.png"
+
+        with TemporaryDirectory() as pasta:
+            arquivo = client.download_artifacts(
+                run.info.run_id, caminho, pasta
+            )
+
+            conteudo = Path(arquivo).read_bytes()
+
+        return Response(
+            content=conteudo,
+            media_type="image/png"
+        )
+
+    except HTTPException:
+        raise
+
+    except Exception:
+        logger.exception("Erro ao obter painel de avaliacao")
+
+        raise HTTPException(
+            status_code=503,
+            detail="Painel de avaliacao indisponivel"
         )
 
 
