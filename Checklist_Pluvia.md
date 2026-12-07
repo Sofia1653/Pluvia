@@ -1,9 +1,9 @@
-Situação em 06/12/2026  
+Situação em 07/12/2026  
 
 - Fase 1 (núcleo de dados): concluída; falta demonstrar a publicação MQTT e a persistência (CC 1).  
 - Fase 2 (ML): quase concluída e com o modelo registrado no MLflow do Compose local; faltam a seção "Protocolo" do notebook e os prints no relatório.  
-- Fase 3 (integração): ingestão, clima, inferência, fusão, `/risco` e o dashboard (quatro abas) estão implementados e verificados no Compose, com o sensor simulado, de ponta a ponta. Falta a validação cruzada, os alertas de falha das DAGs, os prints do Airflow, a rodada com o ESP32 real, o `docker compose up` numa máquina limpa e a calibração dos limiares.  
-- Fase 4 (documentação): só as instruções de execução e a lista de hardware estão feitas; faltam os dois relatórios (SBC e CSBC), os integrantes com @ e o link do Sites no README, e a atualização do diagrama. Fase 5 (fechamento): não começada. Os prazos de 03/12 já passaram; a Mostra TechDesign é em 12/12.  
+- Fase 3 (integração): ingestão, clima, inferência, fusão, `/risco` e o dashboard (quatro abas, com o painel original do Thiago preservado) estão implementados e verificados no Compose, com o sensor simulado, de ponta a ponta. A `feat/integracao-sensor` já recebeu a `integration` (merge feito, ainda não enviado). Falta a validação cruzada, os alertas de falha das DAGs, os prints do Airflow, a rodada com o ESP32 real, o `docker compose up` numa máquina limpa e a calibração dos limiares.  
+- Fase 4 (documentação): o relatório de embarcados, as evidências de bancada, o README completo e as instruções de execução estão feitos (Beatriz e Sofia). Faltam o relatório SBC (AM), os integrantes com @ e o link do Sites no README e o diagrama com o pipeline integrado. Pelo grupo, o firmware ganhou tarefas FreeRTOS e LED indicador, e o coletor, o alerta por e-mail (ver `docs/pendencias_embarcados.md`). Os prazos de 03/12 já passaram; a Mostra TechDesign é em 12/12.  
 - Legenda: [x] feito e verificado · [~] parcial, ou implementado e testado mas ainda não executado ponta a ponta · [ ] pendente.  
 
 Fase 1 — Núcleo de dados e infraestrutura (integração, parte 1\)
@@ -11,8 +11,8 @@ Fase 1 — Núcleo de dados e infraestrutura (integração, parte 1\)
 - [x]  ~~Banco de dados (Postgres) no lugar do CSV, alimentado pelo coletor MQTT. Preservar os testes de test/test\_coletor.py.~~  
 - [x]  ~~docker-compose.yml inicial com Mosquitto, Postgres e coletor; depois crescer com os demais serviços. Criar Dockerfile e requirements.txt.~~  
 - [~]  Demonstrar a publicação MQTT e a persistência no banco (CC 1 da Ideação).  
-- [x] ~~Tabela sensores (sensor, unidade, altura de montagem, alias do tópico) e coletor preenchendo unidade\_id e nivel\_agua\_cm.~~ Feito em `schema.sql` e `migrations/002_sensores.sql`. A tabela `unidades` nasce vazia: `api/importar_dataset.py` a popula e liga o sensor ao bairro de `PLUVIA_BAIRRO_SENSOR` (padrão Afogados). Falta incluir esse script no Compose.  
-- [x] ~~Unificar PLUVIA\_01 com sensor01.~~ Feito no banco: a tabela `sensores` casa o id do JSON com o do tópico e o coletor grava sempre o id canônico. O firmware continua publicando os dois nomes; não precisou regravar.  
+- [x] ~~Tabela sensores (sensor, unidade, altura de montagem, alias do tópico) e coletor preenchendo unidade\_id e nivel\_agua\_cm.~~ Feito em `schema.sql` e `migrations/002_sensores.sql`. A tabela `unidades` nasce vazia: `applications/api/importar_dataset.py` a popula e liga o sensor ao bairro de `PLUVIA_BAIRRO_SENSOR` (padrão Afogados). Falta incluir esse script no Compose.  
+- [x] ~~Unificar PLUVIA\_01 com sensor01.~~ O firmware passou a publicar `sensor01` também no JSON (Beatriz, 03/12). `sensor01` é um sensor cadastrado em `sensores` (com o bairro) e `PLUVIA_01` ficou como id legado do histórico (`migrations/005_sensor01.sql`).  
 - [x] ~~Gravar as fotos em fotos\_sensor.~~ Feito (caminho relativo a `data/`). A classificação (`classe`, `confianca`) fica para a DAG de ingestão, na Fase 3.  
 
 Fase 2 — Modelagem em paralelo (pode ser feita por outra parte do grupo durante a Fase 1\)  
@@ -98,7 +98,7 @@ Ingestão:
 
       API 
 
-- [ ]  API de inferência (FastAPI) em api/:  
+- [ ]  API de inferência (FastAPI) em applications/api/:  
 - [x]  ~~Carrega o modelo do Model Registry do MLflow pelo nome, sem caminho de arquivo fixo.~~  
 - [x] ~~POST /risco (bairro, data): busca a leitura do sensor no banco e devolve probabilidade, nível 0–3, nível medido e versão do modelo usada.~~ Aceita a data de hoje (lê `previsoes`) e devolve `nivel_modelo`, `nivel_sensor`, `nivel_foto`, `nivel_final`, `origens_final`, `sensor_status` e a versão; leitura com mais de 10 min não conta. Verificado ao vivo e com 22 testes.  
 - [x] ~~`POST /previsao/lote` (usado pela DAG de inferência) e `GET /metricas` com as métricas sem o prefixo de cenário (`pr_auc`, não `A_pr_auc`).~~ Verificados no Compose.  
@@ -116,7 +116,7 @@ Ingestão:
 - [x] ~~Dados da infraestrutura em tempo real: nível da água atual e série temporal do sensor, última foto com a classificação, vindos do banco ou da API (não de arquivo).~~ Leituras, foto e classe vêm do banco (`fotos_sensor`); só o JPEG vem do volume do coletor.  
 - [x] ~~Indicadores (KPIs): nível atual, status do ponto (0–3), máximo do dia, tempo desde a última leitura, contagem de alertas.~~ Leituras em alerta no período e bairros em alerta pela previsão de hoje.  
 - [x] ~~Previsões/inferências do modelo: risco por bairro e dia, com o nível de risco em cores e histórico das previsões gravadas pela DAG.~~ Mapa e tabela dos 78 bairros por cenário e modelo, e histórico do bairro nos últimos 7 dias.  
-- [~]  Métricas do modelo: PR-AUC, recall, matriz de confusão e versão do modelo em produção, lidas da API ou do MLflow. PR-AUC, ROC-AUC, recall/precisão/F1 no top 1%, versão, PR-AUC por ano e importância das variáveis vêm da API e do MLflow. A tabela de eventos por nível (matriz de confusão) só existe para o cenário A, não para o B, que a DAG usa.  
+- [x] ~~Métricas do modelo: PR-AUC, recall, matriz de confusão e versão do modelo em produção, lidas da API ou do MLflow.~~ Seção do Thiago (PR #14): PR-AUC, ROC-AUC, recall top 1% e 5% e o painel de validação com matriz de confusão, curvas ROC/PR e risco por decil, via `/metricas` e `/metricas/painel`. Acrescentamos o cenário B (o da DAG), eventos por nível, PR-AUC por ano e importância das variáveis.  
 - [x] ~~Monitoramento do funcionamento em tempo de execução: status do broker, do coletor, da API, do Airflow e do MLflow (verde ou vermelho); "última mensagem recebida há X s"; alerta se o sensor parar de enviar; última execução da DAG com sucesso.~~ Aba Sistema. Coletor e sensor aparecem juntos (não há como distinguir um do outro sem um health do coletor).  
 - [x] ~~Métricas do Projeto 6 (exigido pela especificação): mapa ou tabela do ponto monitorado e a relação entre o nível do sensor, a imagem e o risco do modelo.~~ Mapa do bairro monitorado e tabela sensor × imagem × modelo × nível final.  
 - [x] ~~Mostrar o que acontece quando a API ou o banco estão fora (mensagem em vez de erro de tela).~~ Testado: API, MLflow ou Airflow fora dão aviso e a tela segue; banco fora dá erro e mantém a aba Sistema.  
@@ -125,7 +125,7 @@ Ingestão:
       Docker
 
 - [x]  ~~Docker Compose com serviços nomeados: mosquitto, postgres, coletor, airflow (+ banco do Airflow), mlflow, api, dashboard. Requisitos:~~  
-- [ ]  docker compose up (um único comando) sobe tudo e funciona numa máquina limpa. Ainda há passos manuais: `api/importar_dataset.py` (popula `dataset_historico` e `unidades`) e os notebooks 01 e 02 (registram o modelo, ~40 min). Sem eles, numa máquina limpa o banco e o Registry ficam vazios. Além disso, o rebuild da API foi feito sem rede (cópia do código sobre a imagem anterior): um `docker compose build` normal ainda não foi repetido.  
+- [ ]  docker compose up (um único comando) sobe tudo e funciona numa máquina limpa. Ainda há passos manuais: `applications/api/importar_dataset.py` (popula `dataset_historico` e `unidades`) e os notebooks 01 e 02 (registram o modelo, ~40 min). Sem eles, numa máquina limpa o banco e o Registry ficam vazios. Além disso, o rebuild da API foi feito sem rede (cópia do código sobre a imagem anterior): um `docker compose build` normal ainda não foi repetido.  
 - [x]  ~~Healthchecks e depends\_on, para a API só subir depois do MLflow e do banco.~~  
 - [x]  ~~Variáveis em .env (exemplo em .env.example), sem senhas no Git.~~  
 - [x]  ~~Volumes persistentes para banco, MLflow e imagens.~~  
@@ -142,13 +142,13 @@ Fase 4 — Documentação e relatórios (começar a escrever na Fase 4; fechar a
 - [ ]  Link do Google Sites do projeto (a especificação de AM exige).  
 - [x]  ~~Instruções detalhadas de compilar e executar: pré-requisitos, cp .env.example .env, docker compose up, endereços de cada serviço (dashboard, Airflow, MLflow, API /docs), como gravar o firmware e como rodar o simulador.~~  
 - [x]  ~~Requisitos de hardware e lista do kit; tabela de tópicos MQTT (já existe, manter atualizada com a câmera).~~  
-- [ ]  Atualizar docs/arquitetura\_pluvia.png e o esquemático para incluir banco, Airflow, MLflow e API, e a câmera, se ainda não constar.  
+- [~]  Atualizar docs/arquitetura\_pluvia.png e o esquemático para incluir banco, Airflow, MLflow e API, e a câmera, se ainda não constar. O diagrama da Beatriz já tem banco, câmera e o alerta por e-mail, mas mostra o modelo como "separado do fluxo embarcado" (combinação em `src/alerta.py`) e não tem Airflow, API nem MLflow: precisa mostrar o pipeline integrado.  
 - [ ]  Relatório SBC (AM) em reports/, no template sem alterar margens, fonte ou colunas (fora do formato \= nota 0 em Comunicação). Seções: resumo, introdução, trabalhos relacionados, dados e EDA, metodologia (validação e métricas), modelagem e resultados, MLOps e arquitetura, resultados da integração, limitações e conclusão. Incluir limitações, entre elas que o dataset histórico (2014–2021) não tem nível medido, que a classificação de imagem é zero-shot ou treinada com poucas fotos, e como trabalho futuro validar o risco previsto contra o sensor.  
-- [ ]  Relatório CSBC/ABNT2 (Embarcados) em docs/, como Projeto\_Embarcados\_GrupoX.pdf: introdução, metodologia, resultados, códigos em apêndice. Conteúdo: hardware e ligações, firmware, fluxo MQTT, testes de bancada, problemas encontrados (brownout, SD e IO14/15) e dashboard.  
-- [ ]  Referências (artigos, dados da Prefeitura/APAC/Defesa Civil) nos dois relatórios, e a fonte de cada base em csv/fontes\_de\_dados.csv.  
-- [ ]  Declaração de uso de IA no relatório do Embarcados, no texto exato do PDF (IA só para revisão de texto). Os dois relatórios são PDFs separados.  
+- [~]  Relatório CSBC/ABNT2 (Embarcados) em docs/, como Projeto\_Embarcados\_GrupoX.pdf: introdução, metodologia, resultados, códigos em apêndice. Conteúdo: hardware e ligações, firmware, fluxo MQTT, testes de bancada, problemas encontrados (brownout, SD e IO14/15) e dashboard. `docs/Projeto_Embarcados_Grupo2.pdf` (e HTML) entregue pela Sofia e pela Beatriz, com evidências em `docs/evidencias/`. A nota deles em `docs/pendencias_embarcados.md` diz que é uma versão própria e não o template oficial: conferir contra o template.  
+- [~]  Referências (artigos, dados da Prefeitura/APAC/Defesa Civil) nos dois relatórios, e a fonte de cada base em csv/fontes\_de\_dados.csv. O relatório de embarcados tem referências. Faltam as do relatório SBC (AM) e acrescentar a fonte F18 (Open-Meteo) em `csv/fontes_de_dados.csv`.  
+- [~]  Declaração de uso de IA no relatório do Embarcados, no texto exato do PDF (IA só para revisão de texto). Os dois relatórios são PDFs separados. O relatório tem a declaração, citando ChatGPT e Claude. Conferir se o texto é exatamente o do PDF da disciplina e se o uso declarado bate com a regra (só revisão de texto).  
 - [~]  Conferir a estrutura de pastas final: a estrutura está documentada em `docs/estrutura.md`, mas ainda faltam relatórios e alguns artefatos finais.  
-- [ ]  Conferir se há commits de vários integrantes.
+- [x] ~~Conferir se há commits de vários integrantes.~~ Seis autores com commit (Sofia, Gabrielle, Beatriz, Maria Cláudia, Nina e Thiago); o README lista sete integrantes: conferir quem falta.  
 
 Fase 5 — Fechamento (03/12 a 12/12)
 

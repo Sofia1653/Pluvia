@@ -68,5 +68,5 @@ def montar_features(conn, dia, cenario="real", modelo="B"):
     comuns = variaveis_do_dia(horas, dia, cenario, modelo)
     bairros = carregar_bairros(conn)
     if not bairros:
-        raise DadosIncompletos("dataset_historico vazio: rode api/importar_dataset.py")
+        raise DadosIncompletos("dataset_historico vazio: rode applications/api/importar_dataset.py")
     return [{**b, "data_alvo": dia.isoformat(), **HISTORICO_NEUTRO, **comuns} for b in bairros]

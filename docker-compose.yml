@@ -81,6 +81,15 @@ services:
       PLUVIA_BROKER_PORTA: ${PLUVIA_BROKER_PORTA:-1883}
       PLUVIA_DB_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres/${POSTGRES_DB}
       PLUVIA_ALTURA_CM: ${PLUVIA_ALTURA_CM:-30}
+      # Alerta por e-mail (opcional; sem usuario, senha e destino fica desligado)
+      ALERTA_EMAIL_USUARIO: ${ALERTA_EMAIL_USUARIO:-}
+      ALERTA_EMAIL_SENHA: ${ALERTA_EMAIL_SENHA:-}
+      ALERTA_EMAIL_DESTINO: ${ALERTA_EMAIL_DESTINO:-}
+      ALERTA_NIVEL_MINIMO: ${ALERTA_NIVEL_MINIMO:-2}
+      ALERTA_CONFIRMACOES: ${ALERTA_CONFIRMACOES:-2}
+      ALERTA_CONFIRMACOES_NORMAL: ${ALERTA_CONFIRMACOES_NORMAL:-5}
+      ALERTA_INTERVALO_S: ${ALERTA_INTERVALO_S:-600}
+      PLUVIA_DASHBOARD_URL: ${PLUVIA_DASHBOARD_URL:-http://localhost:8501}
     volumes:
       - dados_embarcado:/app/data      # leituras.csv e imagens/, compartilhado com o dashboard
     depends_on:
@@ -127,7 +136,7 @@ services:
   api:
     build:
       context: .
-      dockerfile: api/Dockerfile
+      dockerfile: applications/api/Dockerfile
     environment:
       PLUVIA_DB_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres/${POSTGRES_DB}
       PLUVIA_BROKER: ${PLUVIA_BROKER:-mosquitto}

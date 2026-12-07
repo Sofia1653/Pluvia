@@ -1,10 +1,11 @@
 # Estrutura do repositório
 
-- `embarcado/firmware/`: firmware da ESP32-CAM e exemplo de credenciais.
+- `esp32-esp8266/`: firmware da ESP32-CAM (PlatformIO) e exemplo de credenciais.
 - `embarcado/`: coletor MQTT, simulador, testes e documentação embarcada.
-- `api/`: API FastAPI para leituras, risco e imagens.
+- `applications/api/`: API FastAPI para leituras, risco e imagens.
 - `applications/dashboard/`: dashboard Streamlit integrado ao banco.
-- `frontend/`: protótipo visual independente, sem dependência da ESP ou do broker.
+- `schematics/`: esquemático das ligações.
+- `docs/`: relatório técnico (CSBC), guia de montagem e arquitetura.
 - `src/`: preparação, modelo e regras de alerta.
 - `docker-compose.yml`: infraestrutura local e configuração por ambiente.
 - `schema.sql` e `migrations/`: estrutura do banco.

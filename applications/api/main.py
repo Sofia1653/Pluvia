@@ -4,6 +4,9 @@ import os
 import socket
 import urllib.request
 import logging
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from datetime import datetime, date, timedelta, timezone
 from typing import Any, Literal, Optional
 from functools import lru_cache
@@ -17,6 +20,7 @@ import psycopg
 from psycopg.rows import dict_row
 from mlflow.tracking import MlflowClient
 from fastapi import FastAPI, HTTPException, Query, UploadFile, File
+from fastapi.responses import Response
 from pydantic import BaseModel, Field, ConfigDict
 from PIL import Image, UnidentifiedImageError
 from classificador import classificar
@@ -309,72 +313,76 @@ def leituras(
     ]
 
 
-def _metricas_do_cenario(metricas, cenario):
-    """O run ligado ao modelo guarda as metricas dos dois cenarios com prefixo (A_pr_auc, B_pr_auc): devolve so as
-    do cenario do modelo, sem o prefixo (pr_auc). Se o run nao usa prefixo, devolve como esta."""
-    prefixo = f"{cenario}_"
-    do_cenario = {k[len(prefixo):]: v for k, v in metricas.items() if k.startswith(prefixo)}
-    return do_cenario or metricas
+def _avaliacao_modelo(cenario_pedido=None):
+    # sem cenario pedido, vale o modelo configurado em PLUVIA_MODEL_NAME (comportamento original)
+    nome_modelo = MODEL_NAME if cenario_pedido is None else MODELOS_POR_CENARIO[cenario_pedido]
 
+    versao = client.get_model_version_by_alias(
+        nome_modelo, MODEL_ALIAS
+    )
 
-@app.get("/metricas", summary="Metricas do modelo ativo (cenario A: com a chuva do dia; B: so acumulados)")
-def metricas(cenario: Literal["A", "B"] = "A"):
-    nome_modelo = MODELOS_POR_CENARIO[cenario]
+    cenarios = {
+        "risco_alagamento": "A",
+        "risco_alagamento_cenario_B": "B"
+    }
 
-    try:
-        modelo = client.get_model_version_by_alias(
-            nome_modelo, MODEL_ALIAS
+    cenario = cenarios.get(nome_modelo)
+
+    if cenario is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Cenario de avaliacao desconhecido"
         )
 
-        run = client.get_run(modelo.run_id)
-        vinculo_direto = True
+    caminho = f"relatorios/ficha_{nome_modelo}.json"
 
-        if not run.data.metrics:
-            vinculo_direto = False
+    with TemporaryDirectory() as pasta:
+        arquivo = client.download_artifacts(
+            versao.run_id, caminho, pasta
+        )
 
-            nomes_runs = {
-                "risco_alagamento": "final_logistica_cenarioA",
-                "risco_alagamento_cenario_B": "final_logistica_cenarioB"
-            }
+        ficha = json.loads(
+            Path(arquivo).read_text(encoding="utf-8")
+        )
 
-            nome_run = nomes_runs.get(nome_modelo)
+    if ficha.get("nome") != nome_modelo or ficha.get("cenario") != cenario:
+        raise HTTPException(
+            status_code=503,
+            detail="Ficha do modelo inconsistente"
+        )
 
-            experimento = client.get_experiment_by_name(
-                "alagamento_modelagem"
-            )
+    run_id = ficha.get("avaliacao_run_id")
 
-            if not experimento or not nome_run:
-                raise HTTPException(
-                    status_code=404,
-                    detail="Metricas nao encontradas"
-                )
+    if not run_id:
+        raise HTTPException(
+            status_code=404,
+            detail="Modelo sem vinculo com a avaliacao"
+        )
 
-            runs = client.search_runs(
-                experiment_ids=[experimento.experiment_id],
-                filter_string=(
-                    f"tags.mlflow.runName = '{nome_run}' "
-                    "AND attributes.status = 'FINISHED'"
-                ),
-                order_by=["attributes.start_time DESC"],
-                max_results=1
-            )
+    run = client.get_run(run_id)
 
-            if not runs or not runs[0].data.metrics:
-                raise HTTPException(
-                    status_code=404,
-                    detail="Metricas nao encontradas"
-                )
+    if not run.data.metrics:
+        raise HTTPException(
+            status_code=404,
+            detail="Metricas nao encontradas"
+        )
 
-            run = runs[0]
+    return versao, run, cenario
+
+
+@app.get("/metricas", summary="Metricas do modelo ativo (opcional: cenario A ou B)")
+def metricas(cenario: Optional[Literal["A", "B"]] = None):
+    try:
+        versao, run, cenario = _avaliacao_modelo(cenario)
 
         return {
-            "modelo": nome_modelo,
-            "versao": modelo.version,
+            "modelo": versao.name,
+            "versao": versao.version,
             "alias": MODEL_ALIAS,
             "cenario": cenario,
             "run_id_metricas": run.info.run_id,
-            "metricas_vinculadas_ao_modelo": vinculo_direto,
-            "metricas": _metricas_do_cenario(run.data.metrics, cenario)
+            "metricas_vinculadas_ao_modelo": True,
+            "metricas": run.data.metrics
         }
 
     except HTTPException:
@@ -385,7 +393,53 @@ def metricas(cenario: Literal["A", "B"] = "A"):
 
         raise HTTPException(
             status_code=503,
-            detail="Metricas do modelo indisponiveis"
+            detail="Avaliacao do modelo indisponivel"
+        )
+
+
+@app.get(
+    "/metricas/painel",
+    summary="Painel de avaliacao do modelo ativo",
+    responses={200: {"content": {"image/png": {}}}},
+    response_class=Response
+)
+def painel_metricas(
+    versao: str = Query(...),
+    run_id: str = Query(...),
+    cenario: Optional[Literal["A", "B"]] = None
+):
+    try:
+        ativa, run, cenario = _avaliacao_modelo(cenario)
+
+        if versao != ativa.version or run_id != run.info.run_id:
+            raise HTTPException(
+                status_code=409,
+                detail="Modelo alterado; consulte as metricas novamente"
+            )
+
+        caminho = f"figuras/painel_final_{cenario}.png"
+
+        with TemporaryDirectory() as pasta:
+            arquivo = client.download_artifacts(
+                run.info.run_id, caminho, pasta
+            )
+
+            conteudo = Path(arquivo).read_bytes()
+
+        return Response(
+            content=conteudo,
+            media_type="image/png"
+        )
+
+    except HTTPException:
+        raise
+
+    except Exception:
+        logger.exception("Erro ao obter painel de avaliacao")
+
+        raise HTTPException(
+            status_code=503,
+            detail="Painel de avaliacao indisponivel"
         )
 
 

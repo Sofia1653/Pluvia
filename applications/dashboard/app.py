@@ -1,82 +1,134 @@
-﻿"""Dashboard do PLUVIA: sensor de nivel, fotos, previsao de risco por bairro, metricas do modelo e saude do sistema.
+﻿"""Dashboard do PLUVIA: monitoramento de sensores, imagens e metricas do modelo."""
 
-Rodar a partir da raiz do repositorio (ou pelo Docker Compose, em http://localhost:8501):
-    streamlit run applications/dashboard/app.py
-
-De onde vem cada dado (nada vem de arquivo local, exceto os JPEGs das fotos):
-    banco (PostgreSQL) ..... leituras, fotos e a classe delas, previsoes gravadas pela DAG pluvia_inferencia
-    API ..................... risco do ponto (modelo + sensor + foto), metricas e saude
-    MLflow / Airflow ........ tabela por nivel e metricas por ano; ultima execucao de cada DAG
-    broker MQTT ............. conexao
-"""
+import csv
 import os
+import json
 import sys
 from datetime import datetime, time, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
+from urllib.request import urlopen
+from urllib.parse import urlencode
+from urllib.error import URLError
 
 import pandas as pd
 import psycopg
 import streamlit as st
 
+import classificador
+
 RAIZ = Path(__file__).resolve().parents[2]
+PASTA_IMAGENS = RAIZ / "data" / "imagens"
+ARQ_ANALISES = RAIZ / "data" / "analises_imagens.csv"
+PASTA_DADOS = RAIZ / "data"                  # fotos_sensor.caminho e relativo a esta pasta
 sys.path.insert(0, str(RAIZ / "src"))        # fusao.py: a mesma regra de fusao que a API usa
 
-import classificador
 import fontes
 import fusao
 
-PASTA_DADOS = RAIZ / "data"                  # volume do coletor: fotos_sensor.caminho e relativo a esta pasta
+COLS_ANALISE = [
+    "arquivo",
+    "sensor",
+    "timestamp",
+    "classe",
+    "rotulo",
+    "confianca",
+    "nivel_minimo"
+]
+
 FUSO = ZoneInfo("America/Recife")
 LIMITE_SEM_LEITURA_S = 600
-MSG_BANCO = "Não foi possível consultar o PostgreSQL. Verifique a conexão e PLUVIA_DB_URL."
 
-# mesmos niveis 0-3 do modelo de risco do grupo (ModeloRisco.nivel)
-NIVEIS = {0: ("Normal", "🟢"), 1: ("Atencao", "🟡"), 2: ("Alerta", "🟠"), 3: ("Critico", "🔴")}
-COR_MAPA = {0: "#2ecc71", 1: "#f1c40f", 2: "#e67e22", 3: "#e74c3c"}
-TAMANHO_MAPA = {0: 150, 1: 250, 2: 400, 3: 600}
+API_URL = os.environ.get(
+    "PLUVIA_API_URL", "http://api:8000"
+).rstrip("/")
+
+NIVEIS = {
+    0: ("Normal", "🟢"),
+    1: ("Atencao", "🟡"),
+    2: ("Alerta", "🟠"),
+    3: ("Critico", "🔴")
+}
 
 
-# ------------------------------------------------------------------ logica (sem Streamlit, testavel)
 def conectar_banco():
     url = os.environ.get("PLUVIA_DB_URL")
+
     if not url:
-        raise ValueError("Configure PLUVIA_DB_URL para consultar as leituras")
+        raise ValueError(
+            "Configure PLUVIA_DB_URL para consultar as leituras"
+        )
+
     return psycopg.connect(url, connect_timeout=3)
 
 
 def listar_sensores(conn):
-    return [linha[0] for linha in conn.execute(
-        "SELECT DISTINCT sensor_id FROM leituras_sensor ORDER BY sensor_id"
-    ).fetchall()]
+    return [
+        linha[0]
+        for linha in conn.execute(
+            "SELECT DISTINCT sensor_id FROM leituras_sensor ORDER BY sensor_id"
+        ).fetchall()
+    ]
 
 
 def carregar_leituras(conn, sensor, inicio, fim):
-    inicio_ts = datetime.combine(inicio, time.min, tzinfo=FUSO)
-    fim_ts = datetime.combine(fim + timedelta(days=1), time.min, tzinfo=FUSO)
+    inicio_ts = datetime.combine(
+        inicio, time.min, tzinfo=FUSO
+    )
+
+    fim_ts = datetime.combine(
+        fim + timedelta(days=1),
+        time.min,
+        tzinfo=FUSO
+    )
+
     linhas = conn.execute(
         "SELECT ts_utc, sensor_id, distancia_cm FROM leituras_sensor "
         "WHERE sensor_id = %s AND ts_utc >= %s AND ts_utc < %s "
-        "ORDER BY ts_utc, leitura_id", (sensor, inicio_ts, fim_ts),
+        "ORDER BY ts_utc, leitura_id",
+        (sensor, inicio_ts, fim_ts),
     ).fetchall()
-    df = pd.DataFrame(linhas, columns=["timestamp", "sensor_id", "distancia_cm"])
-    df["timestamp"] = pd.to_datetime(df["timestamp"], errors="coerce", utc=True).dt.tz_convert(FUSO)
-    df["distancia_cm"] = pd.to_numeric(df["distancia_cm"], errors="coerce")
-    return df.dropna(subset=["timestamp", "distancia_cm"]).sort_values("timestamp")
+
+    df = pd.DataFrame(
+        linhas,
+        columns=["timestamp", "sensor_id", "distancia_cm"]
+    )
+
+    df["timestamp"] = pd.to_datetime(
+        df["timestamp"], errors="coerce", utc=True
+    ).dt.tz_convert(FUSO)
+
+    df["distancia_cm"] = pd.to_numeric(
+        df["distancia_cm"], errors="coerce"
+    )
+
+    return df.dropna(
+        subset=["timestamp", "distancia_cm"]
+    ).sort_values("timestamp")
 
 
 def indicadores_sensor(conn, sensor, agora):
     ultima = conn.execute(
-        "SELECT ts_utc, distancia_cm FROM leituras_sensor WHERE sensor_id = %s "
-        "ORDER BY ts_utc DESC, leitura_id DESC LIMIT 1", (sensor,),
+        "SELECT ts_utc, distancia_cm FROM leituras_sensor "
+        "WHERE sensor_id = %s "
+        "ORDER BY ts_utc DESC, leitura_id DESC LIMIT 1",
+        (sensor,),
     ).fetchone()
-    inicio_dia = datetime.combine(agora.astimezone(FUSO).date(), time.min, tzinfo=FUSO)
+
+    inicio_dia = datetime.combine(
+        agora.astimezone(FUSO).date(),
+        time.min,
+        tzinfo=FUSO
+    )
+
     fim_dia = inicio_dia + timedelta(days=1)
+
     menor_distancia = conn.execute(
         "SELECT MIN(distancia_cm) FROM leituras_sensor "
         "WHERE sensor_id = %s AND ts_utc >= %s AND ts_utc < %s",
         (sensor, inicio_dia, fim_dia),
     ).fetchone()[0]
+
     return ultima, menor_distancia
 
 
@@ -86,24 +138,262 @@ def idade_leitura(timestamp, agora):
 
 def tempo_decorrido(segundos):
     segundos = int(segundos)
+
     if segundos < 60:
         return f"{segundos} s"
+
     if segundos < 3600:
         return f"{segundos // 60} min {segundos % 60} s"
+
     if segundos < 86400:
         return f"{segundos // 3600} h {(segundos % 3600) // 60} min"
+
     return f"{segundos // 86400} d {(segundos % 86400) // 3600} h"
 
 
 def nivel_agua_cm(distancia_cm, altura_sensor_cm):
-    """Sensor apontado para baixo: quanto menor a distancia, mais alta a agua."""
-    return max(0.0, float(altura_sensor_cm) - float(distancia_cm))
+    return max(
+        0.0,
+        float(altura_sensor_cm) - float(distancia_cm)
+    )
 
 
-def nivel_risco(nivel_cm, altura_sensor_cm, limites_pct=(25, 50, 75)):
-    """0 Normal, 1 Atencao, 2 Alerta, 3 Critico, pela fracao da altura ocupada pela agua."""
-    pct = 100 * nivel_cm / altura_sensor_cm if altura_sensor_cm > 0 else 0
+def nivel_risco(
+    nivel_cm,
+    altura_sensor_cm,
+    limites_pct=(25, 50, 75)
+):
+    pct = (
+        100 * nivel_cm / altura_sensor_cm
+        if altura_sensor_cm > 0 else 0
+    )
+
     return sum(pct >= l for l in limites_pct)
+
+
+def listar_fotos(pasta=PASTA_IMAGENS):
+    fotos = []
+
+    for arq in Path(pasta).glob("*/*.jpg"):
+        try:
+            ts = datetime.strptime(
+                arq.stem, "%Y%m%d_%H%M%S_%f"
+            )
+
+        except ValueError:
+            ts = datetime.fromtimestamp(
+                arq.stat().st_mtime
+            )
+
+        fotos.append({
+            "arquivo": str(arq.relative_to(RAIZ)),
+            "sensor": arq.parent.name,
+            "timestamp": ts,
+            "caminho": arq
+        })
+
+    return sorted(
+        fotos, key=lambda f: f["timestamp"]
+    )
+
+
+def carregar_analises(caminho=ARQ_ANALISES):
+    if not Path(caminho).exists():
+        return pd.DataFrame(columns=COLS_ANALISE)
+
+    return pd.read_csv(caminho)
+
+
+def analisar_novas(fotos, caminho=ARQ_ANALISES, limite=5):
+    feitas = set(carregar_analises(caminho)["arquivo"])
+
+    novas = [
+        f for f in fotos
+        if f["arquivo"] not in feitas
+    ][-limite:]
+
+    if not novas:
+        return 0
+
+    Path(caminho).parent.mkdir(
+        parents=True, exist_ok=True
+    )
+
+    novo_arquivo = not Path(caminho).exists()
+    n = 0
+
+    with open(
+        caminho, "a", newline="", encoding="utf-8"
+    ) as f:
+        w = csv.writer(f)
+
+        if novo_arquivo:
+            w.writerow(COLS_ANALISE)
+
+        for foto in novas:
+            r = classificador.classificar(foto["caminho"])
+
+            if r is None:
+                break
+
+            w.writerow([
+                foto["arquivo"],
+                foto["sensor"],
+                foto["timestamp"].isoformat(timespec="seconds"),
+                r["classe"],
+                r["rotulo"],
+                r["confianca"],
+                r["nivel_minimo"]
+            ])
+
+            n += 1
+
+    return n
+
+
+def status_geral(nivel_sensor, nivel_imagem):
+    return max(nivel_sensor, nivel_imagem or 0)
+
+
+def nivel_imagem_recente(fotos, analises, camera, agora):
+    fotos_camera = [
+        foto for foto in fotos
+        if foto["sensor"] == camera
+    ]
+
+    if not fotos_camera or analises.empty:
+        return 0, None
+
+    foto = fotos_camera[-1]
+
+    correspondentes = analises[
+        analises["arquivo"] == foto["arquivo"]
+    ]
+
+    if correspondentes.empty:
+        return 0, None
+
+    analise = correspondentes.iloc[-1]
+    idade = (agora - foto["timestamp"]).total_seconds()
+
+    nivel = (
+        int(analise["nivel_minimo"])
+        if 0 <= idade <= LIMITE_SEM_LEITURA_S else 0
+    )
+
+    return nivel, analise
+
+
+@st.cache_data(ttl=60, show_spinner=False)
+def consultar_metricas():
+    with urlopen(
+        f"{API_URL}/metricas", timeout=10
+    ) as resposta:
+        return json.load(resposta)
+
+
+@st.cache_data(ttl=60, show_spinner=False)
+def consultar_painel(versao, run_id):
+    params = urlencode({
+        "versao": versao,
+        "run_id": run_id
+    })
+
+    with urlopen(
+        f"{API_URL}/metricas/painel?{params}",
+        timeout=15
+    ) as resposta:
+        return resposta.read()
+
+
+def exibir_metricas():
+    st.subheader("Desempenho do modelo de risco")
+
+    try:
+        dados = consultar_metricas()
+        metricas = dados["metricas"]
+
+        if not dados.get("metricas_vinculadas_ao_modelo"):
+            st.warning(
+                "As métricas ainda não estão vinculadas ao modelo ativo."
+            )
+            return
+
+        st.caption(
+            f"Modelo: {dados['modelo']} | "
+            f"Versão: {dados['versao']} | "
+            f"Alias: {dados['alias']}"
+        )
+
+        colunas = st.columns(4)
+
+        for col, chave, titulo, formato in zip(
+            colunas,
+            (
+                "pr_auc",
+                "roc_auc",
+                "recall_top1",
+                "recall_top5"
+            ),
+            (
+                "PR-AUC",
+                "ROC-AUC",
+                "Recall top 1%",
+                "Recall top 5%"
+            ),
+            (
+                ".3f",
+                ".3f",
+                ".2%",
+                ".2%"
+            )
+        ):
+            valor = metricas.get(chave)
+
+            col.metric(
+                titulo,
+                format(valor, formato)
+                if valor is not None else "Indisponível"
+            )
+
+        st.caption(
+            "Métricas de validação histórica, "
+            "não de desempenho em tempo real."
+        )
+
+    except (URLError, OSError, ValueError, KeyError, TypeError):
+        st.warning(
+            "Não foi possível consultar as métricas do modelo na API."
+        )
+        return
+
+    try:
+        imagem = consultar_painel(
+            dados["versao"],
+            dados["run_id_metricas"]
+        )
+
+        st.image(
+            imagem,
+            caption=(
+                "Painel de validação: matriz de confusão, "
+                "curvas ROC e PR e risco por decil."
+            ),
+            use_container_width=True
+        )
+
+    except (URLError, OSError, ValueError, KeyError):
+        st.warning(
+            "Painel de avaliação indisponível. "
+            "Atualize a página para tentar novamente."
+        )
+
+
+# ------------------------------------------------------------------ integracao com o pipeline de ML (acrescimo)
+# Tudo daqui ate main() e novo e le o banco, a API, o MLflow, o Airflow e o broker. O painel original, acima, segue igual.
+MSG_BANCO = "Não foi possível consultar o PostgreSQL. Verifique a conexão e PLUVIA_DB_URL."
+COR_MAPA = {0: "#2ecc71", 1: "#f1c40f", 2: "#e67e22", 3: "#e74c3c"}
+TAMANHO_MAPA = {0: 150, 1: 250, 2: 400, 3: 600}
 
 
 def rotulo_nivel(nivel):
@@ -123,7 +413,7 @@ def cenario_do_modelo(nome_modelo):
 
 
 def nivel_da_foto(foto, agora):
-    """Nivel 0-3 da foto mais recente (mesma regra da API); None se nao ha foto classificada e recente."""
+    """Nivel 0-3 da foto mais recente do banco (mesma regra da API); None se nao ha foto classificada e recente."""
     if foto is None or foto["classe"] is None:
         return None
     if (agora - foto["timestamp"]).total_seconds() > fusao.IDADE_MAX_FOTO_S:
@@ -153,25 +443,40 @@ def tabela_relacao(nivel_cm, nivel_sensor, idade_s, foto, nivel_foto, risco, niv
     ])
 
 
-# ------------------------------------------------------------------ interface: abas
 def _aviso_fonte(nome, erro):
     st.warning(f"{nome} indisponível no momento ({erro}). As demais informações continuam valendo.")
 
 
-def aba_ponto(conn, agora, hoje, altura, limites, limites_validos):
-    sensores = listar_sensores(conn)
-    if not sensores:
+def executar_com_banco(funcao, *args, exigir_banco=True):
+    """Abre uma conexao, chama funcao(conn, *args) e mostra mensagem (em vez de erro de tela) se o banco falhar."""
+    try:
+        conn = conectar_banco()
+    except (psycopg.Error, ValueError):
+        conn = None
+    try:
+        if conn is None and exigir_banco:
+            st.error(MSG_BANCO)
+            return
+        try:
+            funcao(conn, *args)
+        except psycopg.Error:
+            st.error(MSG_BANCO)
+    finally:
+        if conn is not None:
+            conn.close()
+
+
+def secao_integracao(conn, agora, hoje, altura, limites, limites_validos):
+    """Sensor + foto classificada pela DAG + modelo do bairro, juntos. Usa o sensor e as datas dos seletores do painel."""
+    st.subheader("Integração com o pipeline de ML: sensor, foto e modelo")
+    sensor = st.session_state.get("sensor_selecionado")
+    if not sensor:
         st.info("Aguardando a primeira leitura de um sensor.")
         return
-    sensor = st.selectbox("Sensor", sensores, key="sensor_selecionado")
-    datas = st.columns(2)
-    inicio = datas[0].date_input("Data inicial", value=hoje - timedelta(days=6), key="data_inicial")
-    fim = datas[1].date_input("Data final", value=hoje, key="data_final")
-    if inicio > fim:
-        st.warning("A data inicial deve ser anterior ou igual à data final.")
-        return
-    leituras = carregar_leituras(conn, sensor, inicio, fim)
-    ultima, menor_distancia = indicadores_sensor(conn, sensor, agora)
+    inicio = st.session_state.get("data_inicial", hoje - timedelta(days=6))
+    fim = st.session_state.get("data_final", hoje)
+    leituras = carregar_leituras(conn, sensor, inicio, fim) if inicio <= fim else pd.DataFrame(columns=["distancia_cm"])
+    ultima, _ = indicadores_sensor(conn, sensor, agora)
     bairro = fontes.bairro_do_sensor(conn, sensor)
     foto = (fontes.fotos_do_sensor(conn, sensor, 1) or [None])[0]
     nivel_foto = nivel_da_foto(foto, agora)
@@ -186,95 +491,64 @@ def aba_ponto(conn, agora, hoje, altura, limites, limites_validos):
     nivel_modelo = None if risco is None else risco["nivel_modelo"]
 
     nivel = idade = nivel_sensor = None
-    c1, c2, c3, c4, c5 = st.columns(5)
     if ultima is not None:
         timestamp, distancia = ultima
         nivel = nivel_agua_cm(distancia, altura)
         nivel_sensor = nivel_risco(nivel, altura, limites)
         idade = idade_leitura(timestamp, agora)
-        c1.metric("Nível da água", f"{nivel:.1f} cm")
-        c2.metric("Distância medida", f"{distancia:.1f} cm")
-        c3.metric("Última leitura", f"há {tempo_decorrido(idade)}")
         if idade > LIMITE_SEM_LEITURA_S:
-            st.warning(f"O sensor {sensor} não envia leituras há mais de 10 minutos. Verifique a conexão.")
             nivel_sensor = None
-    c4.metric("Máximo de hoje", f"{nivel_agua_cm(menor_distancia, altura):.1f} cm" if menor_distancia is not None else "Sem leituras")
-    fundido = None
-    if not limites_validos:
-        c5.metric("Status do ponto", "Limites inválidos")
-    elif nivel_sensor is None:
-        c5.metric("Status do ponto", "Sem leitura recente")
-    else:
-        fundido = fusao.fundir(nivel_modelo, nivel_sensor, nivel_foto)
-        c5.metric("Status do ponto", rotulo_nivel(fundido["nivel_final"]),
-                  help="Maior nível entre o sensor (limites da barra lateral), a foto e o modelo de risco do bairro.")
 
+    fundido = None
+    if limites_validos and nivel_sensor is not None:
+        fundido = fusao.fundir(nivel_modelo, nivel_sensor, nivel_foto)
     em_alerta = None
     if limites_validos and not leituras.empty:
         em_alerta = int(sum(nivel_risco(nivel_agua_cm(d, altura), altura, limites) >= 2 for d in leituras["distancia_cm"]))
-    k1, k2, k3, k4 = st.columns(4)
-    k1.metric("Leituras em alerta (período)", "—" if em_alerta is None else em_alerta,
-              help="Leituras no período com nível Alerta ou Crítico, pelos limites da barra lateral.")
-    k2.metric("Bairro monitorado", bairro or "Sem bairro")
-    k3.metric("Risco do modelo (hoje)", rotulo_nivel(nivel_modelo) if risco else "Sem previsão",
-              help=None if risco is None else f"{risco['modelo']} v{risco['versao']} · cenário {risco['cenario']}")
-    k4.metric("Última foto", "Sem foto" if foto is None else ("Aguardando IA" if foto["classe"] is None else rotulo_classe(foto["classe"])))
 
-    esq, dir_ = st.columns([3, 2])
+    k = st.columns(5)
+    k[0].metric("Status integrado",
+                "Limites inválidos" if not limites_validos else "Sem leitura recente" if nivel_sensor is None else rotulo_nivel(fundido["nivel_final"]),
+                help="Maior nível entre o sensor (limites da barra lateral), a foto classificada pela DAG e o modelo de risco do bairro.")
+    k[1].metric("Leituras em alerta (período)", "—" if em_alerta is None else em_alerta,
+                help="Leituras no período com nível Alerta ou Crítico, pelos limites da barra lateral.")
+    k[2].metric("Bairro monitorado", bairro or "Sem bairro")
+    k[3].metric("Risco do modelo (hoje)", rotulo_nivel(nivel_modelo) if risco else "Sem previsão",
+                help=None if risco is None else f"{risco['modelo']} v{risco['versao']} · cenário {risco['cenario']}")
+    k[4].metric("Foto classificada pela DAG", "Sem foto" if foto is None else ("Aguardando IA" if foto["classe"] is None else rotulo_classe(foto["classe"])))
+
+    esq, dir_ = st.columns([2, 3])
     with esq:
-        st.subheader("Nível da água ao longo do tempo")
-        if not leituras.empty:
-            serie = leituras.copy()
-            serie["nível da água (cm)"] = [nivel_agua_cm(d, altura) for d in serie["distancia_cm"]]
-            st.line_chart(serie.set_index("timestamp")[["nível da água (cm)"]])
-            st.caption(f"Sensor {sensor} · {len(leituras)} leituras no período · "
-                       f"nível = altura do sensor ({altura:.0f} cm) − distância medida")
-        else:
-            st.info("Nenhuma leitura para este sensor no período selecionado.")
-    with dir_:
-        st.subheader("Última foto")
+        st.markdown("**Última foto (classificação da DAG de ingestão)**")
         if foto is None:
             st.info("Nenhuma foto recebida deste sensor ainda.")
         else:
             arquivo = PASTA_DADOS / foto["caminho"]
-            horario = foto["timestamp"].astimezone(FUSO)
             if arquivo.exists():
-                st.image(str(arquivo), width=360, caption=f"{sensor} · {horario:%d/%m %H:%M:%S}")
+                st.image(str(arquivo), width=300, caption=f"{sensor} · {foto['timestamp'].astimezone(FUSO):%d/%m %H:%M:%S}")
             else:
                 st.caption(f"Arquivo da foto não encontrado no volume ({foto['caminho']}).")
             if foto["classe"] is None:
                 st.caption("Aguardando a classificação (a DAG pluvia_ingestao classifica a cada 15 min).")
             else:
                 st.markdown(f"**Classificação:** {rotulo_classe(foto['classe'])} ({100 * float(foto['confianca'] or 0):.0f}% de confiança)")
-
-    st.subheader("Relação entre sensor, imagem e modelo")
-    if limites_validos:
-        origens = fundido["origens"] if fundido else []
-        st.dataframe(tabela_relacao(nivel, nivel_sensor, idade, foto, nivel_foto, risco,
-                                    fundido["nivel_final"] if fundido else None, origens),
-                     hide_index=True)
-        if risco is not None:
-            st.caption(f"A API, com os limiares em cm do servidor, calcula o nível final {rotulo_nivel(risco['nivel_final'])} "
-                       f"(sensor: {risco['sensor_status']}). O painel usa os limites da barra lateral.")
+    with dir_:
+        st.markdown("**Relação entre sensor, imagem e modelo**")
+        if limites_validos:
+            st.dataframe(tabela_relacao(nivel, nivel_sensor, idade, foto, nivel_foto, risco,
+                                        fundido["nivel_final"] if fundido else None, fundido["origens"] if fundido else []),
+                         hide_index=True)
+            if risco is not None:
+                st.caption(f"A API, com os limiares em cm do servidor, calcula o nível final {rotulo_nivel(risco['nivel_final'])} "
+                           f"(sensor: {risco['sensor_status']}). Este painel usa os limites da barra lateral.")
     coords = fontes.coordenadas_bairros(conn)
     ponto = coords[coords["bairro"] == bairro] if bairro else coords.iloc[0:0]
     if not ponto.empty:
-        st.caption(f"Ponto monitorado: bairro {bairro} ({ponto.iloc[0]['lat']:.4f}, {ponto.iloc[0]['lon']:.4f}) — centro do bairro.")
+        st.caption(f"Ponto monitorado: bairro {bairro} ({ponto.iloc[0]['lat']:.4f}, {ponto.iloc[0]['lon']:.4f}), centro do bairro.")
         st.map(ponto[["lat", "lon"]], size=300, zoom=13)
 
-    recentes = fontes.fotos_do_sensor(conn, sensor, 6)
-    if len(recentes) > 1:
-        st.subheader("Fotos recentes e classificação")
-        cols = st.columns(len(recentes))
-        for col, f in zip(cols, recentes):
-            arquivo = PASTA_DADOS / f["caminho"]
-            if arquivo.exists():
-                col.image(str(arquivo), width=180)
-            texto = "aguardando IA" if f["classe"] is None else f"{rotulo_classe(f['classe'])} ({100 * float(f['confianca'] or 0):.0f}%)"
-            col.caption(f"{f['timestamp'].astimezone(FUSO):%H:%M:%S} · {texto}")
 
-
-def aba_risco(conn, agora, hoje):
+def secao_risco(conn, agora, hoje):
     st.subheader("Previsão de risco por bairro")
     dia = st.date_input("Data da previsão", value=hoje, key="data_previsao")
     execucoes = fontes.execucoes_de_previsao(conn, dia)
@@ -295,10 +569,8 @@ def aba_risco(conn, agora, hoje):
     for nivel, coluna in zip(range(4), colunas):
         coluna.metric(rotulo_nivel(nivel), int(contagem.get(nivel, 0)))
     gerada = previsoes["gerada_em"].max()
-    colunas[4].metric("Gerada há", tempo_decorrido(idade_leitura(gerada, agora)),
-                      help=f"{modelo} v{previsoes['versao'].iloc[0]}")
-    alertas = int((previsoes["nivel"] >= 2).sum())
-    st.metric("Bairros em alerta (nível Alerta ou Crítico)", alertas)
+    colunas[4].metric("Gerada há", tempo_decorrido(idade_leitura(gerada, agora)), help=f"{modelo} v{previsoes['versao'].iloc[0]}")
+    st.metric("Bairros em alerta (nível Alerta ou Crítico)", int((previsoes["nivel"] >= 2).sum()))
 
     coords = fontes.coordenadas_bairros(conn)
     mapa = previsoes.merge(coords, on="bairro")
@@ -329,9 +601,11 @@ def aba_risco(conn, agora, hoje):
         st.caption(f"{len(historico)} previsões de {bairro} nos últimos 7 dias · cada ponto é uma execução da DAG.")
 
 
-def aba_modelo():
-    st.subheader("Modelo em produção")
-    atual = cenario_do_modelo((st.session_state.get("execucao_previsao") or (None, None))[1])
+def secao_modelo_extra():
+    """Complementa as metricas do painel original com o modelo usado na previsao de hoje (cenario B) e o MLflow."""
+    st.subheader("Modelo usado nas previsões de hoje")
+    selecao = st.session_state.get("execucao_previsao")
+    atual = cenario_do_modelo(selecao[1]) if selecao else "B"      # sem escolha, o modelo que a DAG usa
     cenario = st.selectbox("Cenário do modelo", ["B", "A"], index=["B", "A"].index(atual), key="cenario_modelo",
                            format_func=lambda c: {"A": "A · usa a chuva do dia", "B": "B · só acumulados de chuva (usado pela DAG)"}[c])
     try:
@@ -342,47 +616,48 @@ def aba_modelo():
     if dados:
         m = dados["metricas"]
         c = st.columns(4)
-        c[0].metric("Modelo", dados["modelo"], help=f"alias {dados['alias']}")
+        c[0].metric(f"Modelo (cenário {cenario})", dados["modelo"], help=f"alias {dados['alias']}")
         c[1].metric("Versão em produção", dados["versao"])
-        c[2].metric("PR-AUC", f"{m['pr_auc']:.3f}", help=f"taxa base (acaso): {m['taxa_base']:.4f}")
-        c[3].metric("ROC-AUC", f"{m['roc_auc']:.3f}")
+        c[2].metric(f"PR-AUC (cenário {cenario})", f"{m['pr_auc']:.3f}", help=f"taxa base (acaso): {m['taxa_base']:.4f}")
+        c[3].metric(f"ROC-AUC (cenário {cenario})", f"{m['roc_auc']:.3f}")
         c = st.columns(3)
-        c[0].metric("Recall no top 1%", f"{100 * m['recall_top1']:.1f}%")
+        c[0].metric(f"Recall no top 1% (cenário {cenario})", f"{100 * m['recall_top1']:.1f}%")
         c[1].metric("Precisão no top 1%", f"{100 * m['precisao_top1']:.1f}%")
         c[2].metric("F1 no top 1%", f"{m['f1_top1']:.3f}")
         st.caption("Evento raro (cerca de 0,07% dos dias-bairro): por isso PR-AUC e recall nos 1% de maior risco, não acurácia. "
-                   "Métricas da validação leave-one-year-out, 2014–2021.")
+                   "Validação leave-one-year-out, 2014–2021.")
 
-    st.subheader("Matriz de confusão por nível de risco")
     try:
         niveis = fontes.tabela_niveis(cenario)
-        niveis["nivel"] = [rotulo_nivel(n) for n in niveis["nivel"]]
+        niveis = niveis.assign(nivel=[rotulo_nivel(n) for n in niveis["nivel"]])      # copia: nao altera o objeto recebido
+        st.markdown("**Eventos por nível de risco**")
         st.dataframe(niveis.rename(columns={"nivel": "Nível previsto", "linhas": "Dias-bairro", "eventos": "Alagamentos reais",
-                                            "taxa_%": "Taxa de alagamento (%)", "% dos eventos": "% dos alagamentos"}),
-                     hide_index=True)
+                                            "taxa_%": "Taxa de alagamento (%)", "% dos eventos": "% dos alagamentos"}), hide_index=True)
         st.caption("Previsões fora da amostra (cada ano previsto por um modelo que não o viu): quanto mais alto o nível, mais alagamentos reais.")
     except fontes.FonteIndisponivel:
-        st.info(f"A tabela por nível só foi gerada pelo notebook para o cenário A; não há versão do cenário {cenario} no MLflow.")
+        st.info(f"A tabela numérica por nível só existe no MLflow para o cenário A. Para o cenário {cenario}, veja a matriz de confusão no painel de validação acima.")
 
     try:
         por_ano = fontes.metricas_por_ano(cenario)
-        st.subheader("Estabilidade: PR-AUC por ano")
+        st.markdown("**Estabilidade: PR-AUC por ano**")
         st.bar_chart(por_ano.set_index("ano")[["pr_auc"]])
         st.caption("Anos com poucos alagamentos (coluna positivos) têm métrica instável.")
         st.dataframe(por_ano[["ano", "pr_auc", "roc_auc", "recall_top1", "positivos"]], hide_index=True)
     except fontes.FonteIndisponivel as erro:
         _aviso_fonte("O MLflow", erro)
 
-    with st.expander("Importância das variáveis e painel de validação"):
-        try:
-            if dados:
-                st.image(fontes.importancia_variaveis(dados["run_id_metricas"]), caption="Importância das variáveis (permutação)")
-            st.image(fontes.painel_validacao(cenario), caption=f"Painel de validação do cenário {cenario}")
-        except (fontes.FonteIndisponivel, OSError):       # OSError: bytes que nao sao uma imagem valida
-            st.info("Figuras indisponíveis no MLflow.")
+    with st.expander("Importância das variáveis e painel de validação do cenário"):
+        for legenda, obter in (("Importância das variáveis (permutação)",
+                                lambda: fontes.importancia_variaveis(fontes.run_do_modelo(dados["modelo"] if dados else None))),
+                               (f"Painel de validação do cenário {cenario}: matriz de confusão, curvas e erro por ano",
+                                lambda: fontes.painel_validacao(cenario))):
+            try:
+                st.image(obter(), caption=legenda)
+            except (fontes.FonteIndisponivel, OSError, TypeError):       # OSError: bytes que nao sao uma imagem valida
+                st.info(f"Figura indisponível no MLflow: {legenda.split(':')[0].lower()}.")
 
 
-def aba_sistema(conn, agora):
+def secao_sistema(conn, agora):
     st.subheader("Monitoramento do sistema")
     ultima = None
     if conn is not None:
@@ -420,8 +695,7 @@ def aba_sistema(conn, agora):
         ("MLflow", mlflow_ok, "experimentos e registro do modelo"),
         ("Airflow", airflow_ok, "agendador das DAGs"),
     ]
-    colunas = st.columns(len(servicos))
-    for coluna, (nome, ok, detalhe) in zip(colunas, servicos):
+    for coluna, (nome, ok, detalhe) in zip(st.columns(len(servicos)), servicos):
         coluna.metric(nome, f"{semaforo(ok)} {'ok' if ok else 'sem dados' if ok is None else 'fora'}", help=detalhe)
     if ultima is not None:
         st.metric("Última mensagem recebida", f"há {tempo_decorrido(idade_leitura(ultima[1], agora))}", help=f"sensor {ultima[0]}")
@@ -440,53 +714,369 @@ def aba_sistema(conn, agora):
         _aviso_fonte("O Airflow", erro)
 
 
-# ------------------------------------------------------------------ interface
 def main():
-    st.set_page_config(page_title="PLUVIA", page_icon="🌧️", layout="wide")
+    st.set_page_config(
+        page_title="PLUVIA",
+        page_icon="🌧️",
+        layout="wide"
+    )
+
     st.title("🌧️ PLUVIA — monitoramento do ponto crítico")
 
     with st.sidebar:
         st.header("Configuração do ponto")
-        altura = st.number_input("Altura do sensor até o fundo seco (cm)", 5.0, 400.0, 30.0, 1.0,
-                                 help="Distância medida pelo sensor quando não há água.")
-        atencao = st.slider("Atenção a partir de (% da altura)", 0, 100, 25)
-        alerta = st.slider("Alerta a partir de (% da altura)", 0, 100, 50)
-        critico = st.slider("Crítico a partir de (% da altura)", 0, 100, 75)
+
+        altura = st.number_input(
+            "Altura do sensor até o fundo seco (cm)",
+            5.0, 400.0, 30.0, 1.0,
+            help="Distância medida pelo sensor quando não há água."
+        )
+
+        atencao = st.slider(
+            "Atenção a partir de (% da altura)",
+            0, 100, 25
+        )
+
+        alerta = st.slider(
+            "Alerta a partir de (% da altura)",
+            0, 100, 50
+        )
+
+        critico = st.slider(
+            "Crítico a partir de (% da altura)",
+            0, 100, 75
+        )
+
         limites = (atencao, alerta, critico)
         limites_validos = atencao < alerta < critico
+
         if not limites_validos:
-            st.error("Configure os limites em ordem crescente: atenção, alerta e crítico.")
-        st.caption("Os limites valem para o status do ponto neste painel. A API usa os seus próprios limiares em cm.")
+            st.error(
+                "Configure os limites em ordem crescente: "
+                "atenção, alerta e crítico."
+            )
+
+        usar_ia = st.toggle(
+            "Analisar fotos com IA (CLIP)",
+            value=classificador.disponivel(),
+            disabled=not classificador.disponivel()
+        )
+
+        if not classificador.disponivel():
+            st.caption(
+                "IA de imagem não instalada: "
+                "veja applications/dashboard/README.md."
+            )
 
     @st.fragment(run_every=5)
     def painel():
         agora = datetime.now(timezone.utc)
         hoje = agora.astimezone(FUSO).date()
-        try:
-            conn = conectar_banco()
-        except (psycopg.Error, ValueError):
-            conn = None
-        try:
-            abas = st.tabs(["📍 Ponto monitorado", "🗺️ Risco por bairro", "📊 Modelo", "🩺 Sistema"])
-            for aba, funcao, args in ((abas[0], aba_ponto, (agora, hoje, altura, limites, limites_validos)),
-                                      (abas[1], aba_risco, (agora, hoje))):
-                with aba:
-                    if conn is None:
-                        st.error(MSG_BANCO)
-                        continue
-                    try:
-                        funcao(conn, *args)
-                    except psycopg.Error:
-                        st.error(MSG_BANCO)
-            with abas[2]:
-                aba_modelo()
-            with abas[3]:
-                aba_sistema(conn, agora)
-        finally:
-            if conn is not None:
-                conn.close()
 
-    painel()
+        try:
+            with conectar_banco() as conn:
+                sensores = listar_sensores(conn)
+
+                if not sensores:
+                    st.info(
+                        "Aguardando a primeira leitura de um sensor."
+                    )
+                    return
+
+                sensor = st.selectbox(
+                    "Sensor",
+                    sensores,
+                    key="sensor_selecionado"
+                )
+
+                datas = st.columns(2)
+
+                inicio = datas[0].date_input(
+                    "Data inicial",
+                    value=hoje - timedelta(days=6),
+                    key="data_inicial"
+                )
+
+                fim = datas[1].date_input(
+                    "Data final",
+                    value=hoje,
+                    key="data_final"
+                )
+
+                if inicio > fim:
+                    st.warning(
+                        "A data inicial deve ser anterior "
+                        "ou igual à data final."
+                    )
+                    return
+
+                leituras = carregar_leituras(
+                    conn, sensor, inicio, fim
+                )
+
+                ultima, menor_distancia = indicadores_sensor(
+                    conn, sensor, agora
+                )
+
+        except (psycopg.Error, ValueError):
+            st.error(
+                "Não foi possível consultar o PostgreSQL. "
+                "Verifique a conexão e PLUVIA_DB_URL."
+            )
+            return
+
+        fotos = listar_fotos()
+        analises = carregar_analises()
+
+        cameras = sorted({
+            foto["sensor"] for foto in fotos
+        })
+
+        opcoes_cameras = ["Nenhuma"] + cameras
+
+        padrao = (
+            opcoes_cameras.index(sensor)
+            if sensor in cameras else 0
+        )
+
+        camera = st.selectbox(
+            "Câmera associada ao sensor",
+            opcoes_cameras,
+            index=padrao,
+            key=f"camera_{sensor}",
+            help=(
+                "Escolha explicitamente a câmera deste ponto "
+                "quando os identificadores forem diferentes."
+            )
+        )
+
+        fotos_camera = [
+            foto for foto in fotos
+            if foto["sensor"] == camera
+        ]
+
+        nivel_img, ultima_analise = nivel_imagem_recente(
+            fotos, analises, camera, datetime.now()
+        )
+
+        c1, c2, c3, c4, c5 = st.columns(5)
+
+        if ultima is None:
+            nivel_sensor = None
+
+        else:
+            timestamp, distancia = ultima
+
+            nivel = nivel_agua_cm(
+                distancia, altura
+            )
+
+            nivel_sensor = nivel_risco(
+                nivel, altura, limites
+            )
+
+            idade = idade_leitura(timestamp, agora)
+
+            c1.metric(
+                "Nível da água",
+                f"{nivel:.1f} cm"
+            )
+
+            c2.metric(
+                "Distância medida",
+                f"{distancia:.1f} cm"
+            )
+
+            c3.metric(
+                "Última leitura",
+                f"há {tempo_decorrido(idade)}"
+            )
+
+            if idade > LIMITE_SEM_LEITURA_S:
+                st.warning(
+                    f"O sensor {sensor} não envia leituras "
+                    "há mais de 10 minutos. Verifique a conexão."
+                )
+
+                nivel_sensor = None
+
+        c4.metric(
+            "Máximo de hoje",
+            f"{nivel_agua_cm(menor_distancia, altura):.1f} cm"
+            if menor_distancia is not None
+            else "Sem leituras"
+        )
+
+        if not limites_validos:
+            c5.metric(
+                "Status do ponto",
+                "Limites inválidos"
+            )
+
+        elif nivel_sensor is None:
+            c5.metric(
+                "Status do ponto",
+                "Sem leitura recente"
+            )
+
+        else:
+            geral = status_geral(
+                nivel_sensor, nivel_img
+            )
+
+            nome, icone = NIVEIS[geral]
+
+            c5.metric(
+                "Status do ponto",
+                f"{icone} {nome}",
+                help=(
+                    "Maior nível entre o sensor e a análise "
+                    "da imagem associada ao mesmo identificador."
+                )
+            )
+
+        esq, dir_ = st.columns([3, 2])
+
+        with esq:
+            st.subheader(
+                "Nível da água ao longo do tempo"
+            )
+
+            if not leituras.empty:
+                serie = leituras.copy()
+
+                serie["nível da água (cm)"] = [
+                    nivel_agua_cm(d, altura)
+                    for d in serie["distancia_cm"]
+                ]
+
+                st.line_chart(
+                    serie.set_index("timestamp")[
+                        ["nível da água (cm)"]
+                    ]
+                )
+
+                st.caption(
+                    f"Sensor {sensor} · "
+                    f"{len(leituras)} leituras no período · "
+                    f"nível = altura do sensor ({altura:.0f} cm) "
+                    "− distância medida"
+                )
+
+            else:
+                st.info(
+                    "Nenhuma leitura para este sensor "
+                    "no período selecionado."
+                )
+
+        with dir_:
+            st.subheader("Última foto")
+
+            if fotos_camera:
+                ult_foto = fotos_camera[-1]
+
+                st.image(
+                    str(ult_foto["caminho"]),
+                    width=360,
+                    caption=(
+                        f"{ult_foto['sensor']} · "
+                        f"{ult_foto['timestamp']:%d/%m %H:%M:%S}"
+                    )
+                )
+
+                if (
+                    ultima_analise is not None
+                    and ultima_analise["arquivo"] == ult_foto["arquivo"]
+                ):
+                    st.markdown(
+                        f"**Análise da IA:** "
+                        f"{ultima_analise['rotulo']} "
+                        f"({100 * float(ultima_analise['confianca']):.0f}% "
+                        "de confiança)"
+                    )
+
+                elif usar_ia:
+                    st.caption("Analisando a foto…")
+
+            else:
+                st.info(
+                    "Selecione a câmera associada para ver suas fotos."
+                    if cameras else "Nenhuma foto recebida ainda."
+                )
+
+        if not analises.empty:
+            recentes = analises[
+                analises["sensor"] == camera
+            ].tail(6).iloc[::-1]
+
+            if not recentes.empty:
+                st.subheader("Fotos recentes e análise")
+
+                cols = st.columns(len(recentes))
+
+                for col, (_, a) in zip(
+                    cols, recentes.iterrows()
+                ):
+                    caminho = RAIZ / a["arquivo"]
+
+                    if caminho.exists():
+                        col.image(str(caminho), width=180)
+
+                    col.caption(
+                        f"{a['timestamp'][11:19]} · "
+                        f"{a['rotulo']} "
+                        f"({100 * float(a['confianca']):.0f}%)"
+                    )
+
+        if usar_ia and fotos:
+            with st.spinner(
+                "Analisando fotos novas com a IA..."
+            ):
+                analisar_novas(fotos)
+
+    @st.fragment(run_every=5)
+    def painel_integracao():
+        agora = datetime.now(timezone.utc)
+        executar_com_banco(secao_integracao, agora, agora.astimezone(FUSO).date(), altura, limites, limites_validos)
+
+    @st.fragment(run_every=5)
+    def painel_risco():
+        agora = datetime.now(timezone.utc)
+        executar_com_banco(secao_risco, agora, agora.astimezone(FUSO).date())
+
+    @st.fragment(run_every=60)
+    def painel_modelo_extra():
+        secao_modelo_extra()
+
+    @st.fragment(run_every=10)
+    def painel_sistema():
+        executar_com_banco(secao_sistema, datetime.now(timezone.utc), exigir_banco=False)
+
+    abas = st.tabs(["📍 Ponto monitorado", "🗺️ Risco por bairro", "📊 Modelo", "🩺 Sistema"])
+
+    with abas[0]:
+        painel()
+
+        st.divider()
+
+        painel_integracao()
+
+    with abas[1]:
+        painel_risco()
+
+    with abas[2]:
+        @st.fragment(run_every=60)
+        def painel_modelo():
+            exibir_metricas()
+
+        painel_modelo()
+
+        st.divider()
+
+        painel_modelo_extra()
+
+    with abas[3]:
+        painel_sistema()
 
 
 if __name__ == "__main__":

@@ -1,12 +1,18 @@
+import io
+import json
 import os
 import sys
 import unittest
+import urllib.error
+import urllib.request
+from contextlib import ExitStack, contextmanager
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch
 
 import psycopg
 import pandas as pd
+import streamlit as st
 from streamlit.testing.v1 import AppTest
 
 RAIZ = Path(__file__).resolve().parents[1]
@@ -107,7 +113,7 @@ def servicos(**mudancas):
                             "ultimo_sucesso": datetime.now(timezone.utc) - timedelta(minutes=5)}],
         "tabela_niveis": pd.DataFrame({"nivel": [0, 1, 2, 3], "linhas": [100, 10, 5, 1], "eventos": [5, 2, 3, 6], "taxa_%": [0.1, 0.2, 0.3, 0.4], "% dos eventos": [31.0, 14.0, 15.0, 40.0]}),
         "metricas_por_ano": pd.DataFrame({"ano": [2018, 2019], "pr_auc": [0.1, 0.2], "roc_auc": [0.8, 0.9], "recall_top1": [0.3, 0.4], "positivos": [1, 5]}),
-        "painel_validacao": _png(), "importancia_variaveis": _png(),
+        "painel_validacao": _png(), "importancia_variaveis": _png(), "run_do_modelo": "run1",
     }
     base.update(mudancas)
     patchs = {}
@@ -116,9 +122,35 @@ def servicos(**mudancas):
     return patch.multiple(fontes, **patchs)
 
 
-def executar(banco=BancoTeste, **mudancas):
+# o painel original (Thiago) consulta a API com urllib: respostas no formato dela
+METRICAS_ORIGINAL = {"modelo": "risco_alagamento", "versao": "1", "alias": "campeao", "cenario": "A", "run_id_metricas": "avaliacao1",
+                     "metricas_vinculadas_ao_modelo": True,
+                     "metricas": {"pr_auc": 0.057, "roc_auc": 0.893, "recall_top1": 0.475, "recall_top5": 0.636}}
+
+
+def _urlopen_falso(url, timeout=None):
+    if "/metricas/painel" in url:
+        return io.BytesIO(_png())
+    if "/metricas" in url:
+        return io.BytesIO(json.dumps(METRICAS_ORIGINAL).encode())
+    raise urllib.error.URLError("sem rede nos testes")
+
+
+@contextmanager
+def ambiente(banco=BancoTeste, conectar=None, urlopen=_urlopen_falso, **mudancas):
+    """Tudo que a tela consulta, substituido: banco, servicos de fontes.py e a API usada pelo painel original."""
     fontes.limpar_cache()
-    with patch.dict(os.environ, {"PLUVIA_DB_URL": "postgresql://teste"}), patch("psycopg.connect", side_effect=lambda *a, **k: banco()), servicos(**mudancas):
+    st.cache_data.clear()
+    with ExitStack() as pilha:
+        pilha.enter_context(patch.dict(os.environ, {"PLUVIA_DB_URL": "postgresql://teste"}))
+        pilha.enter_context(patch("psycopg.connect", side_effect=conectar or (lambda *a, **k: banco())))
+        pilha.enter_context(servicos(**mudancas))
+        pilha.enter_context(patch("urllib.request.urlopen", side_effect=urlopen))
+        yield
+
+
+def executar(banco=BancoTeste, **mudancas):
+    with ambiente(banco, **mudancas):
         return AppTest.from_file(ARQUIVO_APP, default_timeout=30).run()
 
 
@@ -170,7 +202,7 @@ class DashboardTest(unittest.TestCase):
         self.assertEqual(metricas["Máximo de hoje"], "20.0 cm")
         self.assertEqual(metricas["Status do ponto"], "Sem leitura recente")
         self.assertTrue(any("não envia leituras" in w.value for w in app.warning))
-        with patch.dict(os.environ, {"PLUVIA_DB_URL": "postgresql://teste"}), patch("psycopg.connect", side_effect=lambda *a, **k: BancoTeste()), servicos():
+        with ambiente():
             app.selectbox[0].select("B").run()
             self.assertFalse(app.exception)
             metricas = metricas_da_tela(app)
@@ -188,11 +220,14 @@ class DashboardTest(unittest.TestCase):
         app = executar(risco_do_ponto=risco_ficticio(nivel_modelo=0, nivel_final=0))
         self.assertEqual(metricas_da_tela(app)["Status do ponto"], "Sem leitura recente")      # o sensor A (padrao) esta parado
         # sensor B: 25 cm de distancia, altura 30 -> 5 cm de agua = 16% (Normal); a foto "agua" (nivel 2) puxa o status
-        with patch.dict(os.environ, {"PLUVIA_DB_URL": "postgresql://teste"}), patch("psycopg.connect", side_effect=lambda *a, **k: BancoTeste()), servicos():
+        with ambiente():
             app.selectbox[0].select("B").run()
+            # o seletor de sensor vive no fragmento do painel original: a secao nova acompanha na proxima atualizacao (5 s)
+            app.run()
             m = metricas_da_tela(app)
-            self.assertEqual(m["Status do ponto"], "🟠 Alerta")
-            self.assertEqual(m["Última foto"], "Agua acumulada")
+            self.assertEqual(m["Status integrado"], "🟠 Alerta")                  # sensor 16% (0) + foto "agua" (2) + modelo 0
+            self.assertEqual(m["Status do ponto"], "🟢 Normal")                   # o status original (sensor + analise local) segue igual
+            self.assertEqual(m["Foto classificada pela DAG"], "Agua acumulada")
             self.assertEqual(m["Leituras em alerta (período)"], "0")
 
     def test_aba_de_risco_conta_niveis_e_bairros_em_alerta(self):
@@ -217,16 +252,29 @@ class DashboardTest(unittest.TestCase):
         app = executar()
         self.assertTrue(any("Ainda não há previsão" in i.value for i in app.info))
 
+    def test_atualizacoes_seguidas_nao_quebram_nenhuma_aba(self):
+        # o painel se atualiza sozinho a cada 5-60 s: a segunda e a terceira execucao precisam dar o mesmo resultado
+        agora = datetime.now(timezone.utc)
+        BancoTeste.execucoes = [("real", "risco_alagamento_cenario_B", agora)]
+        BancoTeste.previsoes = [("Afogados", 0.02, 3, agora, "1")]
+        with ambiente():
+            app = AppTest.from_file(ARQUIVO_APP, default_timeout=30).run()
+            primeira = metricas_da_tela(app)
+            for _ in range(2):
+                app.run()
+                self.assertFalse(app.exception)
+            self.assertEqual({k: v for k, v in metricas_da_tela(app).items() if "há" not in v}, {k: v for k, v in primeira.items() if "há" not in v})
+
     def test_aba_modelo_mostra_metricas_da_api_e_avisa_quando_nao_ha_tabela_do_cenario(self):
         app = executar(tabela_niveis=fontes.FonteIndisponivel("sem csv"))
         m = metricas_da_tela(app)
-        self.assertEqual((m["PR-AUC"], m["Versão em produção"], m["Recall no top 1%"]), ("0.020", "1", "29.0%"))
-        self.assertTrue(any("só foi gerada" in i.value for i in app.info))
+        self.assertEqual((m["PR-AUC (cenário B)"], m["Versão em produção"], m["Recall no top 1% (cenário B)"]), ("0.020", "1", "29.0%"))
+        self.assertTrue(any("só existe no MLflow para o cenário A" in i.value for i in app.info))
 
     def test_figura_invalida_no_mlflow_nao_derruba_a_aba(self):
         app = executar(painel_validacao=b"isto nao e uma imagem")
         self.assertFalse(app.exception)
-        self.assertTrue(any("Figuras indisponíveis" in i.value for i in app.info))
+        self.assertTrue(any("Figura indisponível no MLflow: painel de validação" in i.value for i in app.info))
 
     def test_api_fora_nao_derruba_a_tela(self):
         app = executar(risco_do_ponto=fontes.FonteIndisponivel("api"), metricas_modelo=fontes.FonteIndisponivel("api"),
@@ -254,13 +302,58 @@ class DashboardTest(unittest.TestCase):
         self.assertEqual(metricas_da_tela(app)["Coletor e sensor"], "🔴 fora")
 
     def test_banco_indisponivel_mostra_erro_e_mantem_o_monitoramento(self):
-        fontes.limpar_cache()
-        with patch.dict(os.environ, {"PLUVIA_DB_URL": "postgresql://teste"}), patch("psycopg.connect", side_effect=psycopg.OperationalError("fora")), servicos():
+        def fora(*a, **k):
+            raise psycopg.OperationalError("fora")
+        with ambiente(conectar=fora):
             app = AppTest.from_file(ARQUIVO_APP, default_timeout=30).run()
         self.assertFalse(app.exception)
         self.assertTrue(any("PostgreSQL" in e.value for e in app.error))
         self.assertEqual(metricas_da_tela(app)["PostgreSQL"], "🔴 fora")       # a aba Sistema continua mostrando o estado
         self.assertEqual(metricas_da_tela(app)["API"], "🟢 ok")
+
+
+class PainelOriginalTest(unittest.TestCase):
+    """O painel original (sensor, fotos locais com CLIP opcional e metricas da API) continua funcionando ao lado dos acrescimos."""
+
+    def test_associacao_de_camera_usa_foto_correta_e_recente(self):
+        agora = datetime.now()
+        fotos = [
+            {"sensor": "camera_a", "arquivo": "a.jpg", "timestamp": agora - timedelta(seconds=5)},
+            {"sensor": "camera_b", "arquivo": "b.jpg", "timestamp": agora - timedelta(seconds=2)},
+        ]
+        analises = pd.DataFrame([
+            {"arquivo": "a.jpg", "nivel_minimo": 2},
+            {"arquivo": "b.jpg", "nivel_minimo": 3},
+        ])
+        nivel, analise = dashboard.nivel_imagem_recente(fotos, analises, "camera_a", agora)
+        self.assertEqual((nivel, analise["arquivo"]), (2, "a.jpg"))
+        self.assertEqual(dashboard.nivel_imagem_recente(fotos, analises, "Nenhuma", agora), (0, None))
+        self.assertEqual(dashboard.nivel_imagem_recente(fotos, analises, "camera_a", agora + timedelta(minutes=11))[0], 0)
+
+    def test_status_geral_e_o_maior_entre_sensor_e_imagem(self):
+        self.assertEqual((dashboard.status_geral(1, 2), dashboard.status_geral(3, None), dashboard.status_geral(0, 0)), (2, 3, 0))
+
+    def test_secao_de_metricas_original_mostra_os_valores_da_api(self):
+        with ambiente():
+            app = AppTest.from_file(ARQUIVO_APP, default_timeout=30).run()
+        self.assertFalse(app.exception)
+        m = metricas_da_tela(app)
+        self.assertEqual((m["PR-AUC"], m["ROC-AUC"], m["Recall top 1%"], m["Recall top 5%"]), ("0.057", "0.893", "47.50%", "63.60%"))
+        self.assertTrue(any("Desempenho do modelo de risco" in h.value for h in app.subheader))
+
+    def test_secao_de_metricas_original_avisa_quando_a_api_cai(self):
+        def cai(url, timeout=None):
+            raise urllib.error.URLError("api fora")
+        with ambiente(urlopen=cai):
+            app = AppTest.from_file(ARQUIVO_APP, default_timeout=30).run()
+        self.assertFalse(app.exception)
+        self.assertTrue(any("Não foi possível consultar as métricas do modelo na API" in w.value for w in app.warning))
+
+    def test_seletor_manual_de_camera_e_o_botao_de_ia_continuam_na_tela(self):
+        app = executar()
+        self.assertTrue(any(s.label == "Câmera associada ao sensor" for s in app.selectbox))
+        self.assertTrue(any(s.label == "Analisar fotos com IA (CLIP)" for s in app.toggle))
+        self.assertTrue(any(s.label == "Sensor" for s in app.selectbox))
 
 
 if __name__ == "__main__":

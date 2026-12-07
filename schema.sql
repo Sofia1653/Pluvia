@@ -119,14 +119,15 @@ CREATE UNIQUE INDEX previsoes_run_idx ON previsoes (run_id, unidade_id, rotulo, 
 CREATE INDEX previsoes_alvo_idx ON previsoes (data_alvo, unidade_id, gerada_em DESC);
 
 CREATE TABLE sensores (                            -- cadastro dos sensores: liga o id do JSON ao id do topico MQTT e ao bairro
-  sensor_id          text PRIMARY KEY,             -- id enviado no JSON (ex.: PLUVIA_01); e o id gravado nas leituras e fotos
+  sensor_id          text PRIMARY KEY,             -- id enviado no JSON (ex.: sensor01); e o id gravado nas leituras e fotos
   alias_topico       text UNIQUE,                  -- id usado no topico pluvia/<alias>/... (ex.: sensor01)
-  unidade_id         int REFERENCES unidades,      -- bairro monitorado; NULL ate a tabela unidades ser populada (api/importar_dataset.py)
+  unidade_id         int REFERENCES unidades,      -- bairro monitorado; NULL ate a tabela unidades ser populada (applications/api/importar_dataset.py)
   altura_montagem_cm real CHECK (altura_montagem_cm > 0),  -- NULL: usa PLUVIA_ALTURA_CM do coletor
   descricao          text
 );
 INSERT INTO sensores (sensor_id, alias_topico, descricao) VALUES
-  ('PLUVIA_01',   'sensor01',    'ESP32-CAM do ponto de demonstracao (firmware: topico sensor01, JSON PLUVIA_01)'),
+  ('sensor01',    'sensor01',    'ESP32-CAM do ponto de demonstracao (firmware: topico e JSON sensor01)'),
+  ('PLUVIA_01',   NULL,          'Id antigo do firmware (leituras ate 03/12): mantido para o historico'),
   ('simulador01', 'simulador01', 'Simulador MQTT (embarcado/simulador.py, padrao)'),
   ('demo',        'demo',        'Simulador MQTT usado nos exemplos do README')
 ON CONFLICT DO NOTHING;

@@ -1,51 +1,91 @@
 ﻿# Dashboard PLUVIA
 
-Painel Streamlit que se atualiza a cada 5 segundos, em quatro abas. Em `docker compose up` ele sobe em http://localhost:8501.
+Mostra, a cada 5 segundos, o nível da água medido pelo sensor ultrassônico e as fotos da ESP32-CAM
+com a análise da IA (lixo / água acumulada / normal). Lê as medições do PostgreSQL e as fotos gravadas pelo `embarcado/coletor.py`.
 
-| Aba | O que mostra | De onde vem |
-|---|---|---|
-| 📍 Ponto monitorado | Nível da água, série temporal, status do ponto, KPIs, última foto com a classificação, relação sensor × imagem × modelo, mapa do ponto | banco (leituras, fotos, `fotos_sensor.classe`) e `POST /risco` da API |
-| 🗺️ Risco por bairro | Previsão de hoje (ou outra data) dos 78 bairros em cores, mapa, tabela, histórico das previsões gravadas pela DAG, bairros em alerta | banco (`previsoes`) |
-| 📊 Modelo | Versão em produção, PR-AUC, ROC-AUC, recall/precisão/F1 no top 1%, tabela de eventos por nível (matriz de confusão), PR-AUC por ano, importância das variáveis | `GET /metricas` da API e artefatos do MLflow |
-| 🩺 Sistema | Semáforo de PostgreSQL, broker, coletor e sensor, API, MLflow e Airflow; "última mensagem recebida há X"; alerta se o sensor parar; última execução e último sucesso de cada DAG | banco, API, MLflow, Airflow e broker |
+O painel tem quatro abas (em `docker compose up` ele sobe em http://localhost:8501):
 
-Nada vem de arquivo local, exceto o próprio JPEG das fotos (volume do coletor, `data/`). Se a API, o MLflow ou o Airflow
-estiverem fora, a tela mostra um aviso e segue funcionando; se o banco estiver fora, mostra o erro e mantém a aba Sistema.
+| Aba | O que mostra |
+|---|---|
+| 📍 Ponto monitorado | O painel original do sensor e das fotos, e abaixo dele a **integração com o pipeline de ML**: status integrado (sensor + foto + modelo), a foto classificada pela DAG, a tabela sensor × imagem × modelo e o mapa do bairro monitorado |
+| 🗺️ Risco por bairro | Previsão de hoje (ou de outra data) dos 78 bairros em cores, mapa, tabela e histórico das previsões gravadas pela DAG |
+| 📊 Modelo | As métricas e o painel de validação originais (modelo ativo da API) e, abaixo, o modelo usado nas previsões de hoje (cenário B), eventos por nível, PR-AUC por ano e importância das variáveis |
+| 🩺 Sistema | Semáforo de PostgreSQL, broker, coletor/sensor, API, MLflow e Airflow; última mensagem recebida; alerta se o sensor parar; última execução e último sucesso de cada DAG |
 
-## Rodar fora do Docker
+## Instalar (uma vez)
+
+Na raiz do repositório:
 
 ```
 pip install -r applications/dashboard/requirements.txt
-streamlit run applications/dashboard/app.py
 ```
+
+Para a análise das fotos com IA (opcional, cerca de 1 GB de download na primeira vez):
+
+```
+pip install -r applications/dashboard/requirements-ia.txt
+```
+
+Sem a IA, o dashboard funciona normalmente e mostra só o nível da água e as fotos.
+
+## Rodar
+
+São três janelas de terminal, todas na raiz do repositório:
+
+1. Broker: `docker start mosquitto`
+2. Inicie o PostgreSQL e configure `PLUVIA_DB_URL` nos terminais do coletor e do dashboard, conforme o README da raiz.
+3. Coletor: `python embarcado/coletor.py`
+4. Dashboard: `streamlit run applications/dashboard/app.py`
+
+O navegador abre sozinho em `http://localhost:8501`.
+
+O seletor de sensor e o intervalo de datas filtram o grafico de leituras. Os indicadores de nivel atual,
+tempo desde a ultima leitura e maximo do dia usam o sensor selecionado, independentemente do periodo do
+grafico. O dia segue o fuso America/Recife; o nivel maximo usa a menor distancia medida no dia e a altura
+configurada na barra lateral. Apos 10 minutos sem leitura, o painel avisa e deixa o status como sem leitura recente.
+
+Fotos usam o identificador do topico MQTT da camera, que pode ser diferente do `sensor_id` das leituras.
+A placa atual usa `sensor01` nos dois lugares; leituras antigas gravadas como `PLUVIA_01` exigem
+selecionar a camera `sensor01` manualmente. Quando os nomes coincidem, a camera e selecionada por padrao; caso contrario,
+nenhuma e associada ate a escolha manual. A associacao vale para a sessao e deve ser confirmada para cada
+sensor. Somente a ultima foto recente da camera associada pode contribuir para o status. Fotos antigas
+podem ser exibidas, mas nao alteram o status. Configure os tres limites em ordem crescente.
+
+## Como o status é calculado
+
+- **Nível da água** = altura do sensor até o fundo seco − distância medida. A altura é ajustada na barra lateral.
+- **Nível do sensor** (0 a 3) pela fração da altura ocupada pela água: Atenção ≥ 25%, Alerta ≥ 50%, Crítico ≥ 75%.
+- **Nível da imagem**: lixo/obstrução = Atenção (1); água acumulada = Alerta (2).
+- **Status do ponto** = o maior dos dois. Os níveis 0 a 3 são os mesmos do modelo de risco por bairro.
+
+## Sobre a IA de imagem
+
+Primeira versão: CLIP (`openai/clip-vit-base-patch32`) em modo zero-shot, que compara a foto com descrições
+em texto e não precisa de treino. As descrições estão em `classificador.py`. A classe "fora de contexto" evita
+alarmes falsos nos testes de bancada (rostos, mesa). Próximo passo (Semana 16): treinar um modelo próprio
+com fotos do ponto real.
+
+## Integração com o pipeline de ML
+
+As partes abaixo foram acrescentadas ao painel original e leem o banco (`previsoes`, `fotos_sensor`, `sensores`), a API, o MLflow, o Airflow e o broker.
 
 Variáveis de ambiente (no Compose já estão configuradas):
 
 | Variável | Para quê | Padrão |
 |---|---|---|
 | `PLUVIA_DB_URL` | PostgreSQL (obrigatória) | — |
-| `PLUVIA_API_URL` | API (risco, métricas, saúde) | `http://localhost:8000` |
+| `PLUVIA_API_URL` | API (risco, métricas, saúde) | `http://api:8000` no painel original; `http://localhost:8000` nos acréscimos |
 | `PLUVIA_MLFLOW_URL` | MLflow (tabela por nível, figuras) | `http://localhost:5000` |
 | `PLUVIA_AIRFLOW_URL`, `AIRFLOW_ADMIN_USER`, `AIRFLOW_ADMIN_PASSWORD` | Airflow (saúde e última execução das DAGs) | `http://localhost:8080` |
 | `PLUVIA_BROKER`, `PLUVIA_BROKER_PORTA` | teste de conexão com o broker | `localhost`, `1883` |
 
 O Airflow precisa aceitar login por senha na API REST (`AIRFLOW__API__AUTH_BACKENDS`, já no `docker-compose.yml`).
 
-## Como o status do ponto é calculado
+**Status integrado** (aba do ponto) = o maior entre o nível do sensor (limites da barra lateral), o da foto classificada pela DAG e o do modelo do bairro, usando `src/fusao.py`, a mesma função que a API usa:
+- Foto: lixo = Atenção (1), água acumulada = Alerta (2); só vale com confiança de 60% ou mais e foto de até 15 min.
+- Modelo: o do bairro do sensor, na previsão de hoje da DAG `pluvia_inferencia` (cenário escolhido na aba de risco).
+- A API calcula o próprio nível final com limiares em cm definidos no servidor (`PLUVIA_LIMIARES_AGUA_CM`, padrão 5, 15 e 30 cm). Os dois conjuntos de limites ainda são independentes e provisórios; a tela mostra o da API como legenda.
 
-- **Nível da água** = altura do sensor até o fundo seco − distância medida. A altura é ajustada na barra lateral.
-- **Nível do sensor** (0 a 3) pela fração da altura ocupada pela água: Atenção ≥ 25%, Alerta ≥ 50%, Crítico ≥ 75% (ajustáveis).
-- **Nível da foto**: lixo = Atenção (1), água acumulada = Alerta (2). Só vale se a classificação tiver confiança de 60% ou mais e a foto tiver até 15 min.
-- **Nível do modelo**: o do bairro do sensor, na previsão de hoje da DAG `pluvia_inferencia` (cenário escolhido na aba de risco).
-- **Status do ponto** = o maior dos três (`src/fusao.py`, a mesma função que a API usa). Com mais de 10 minutos sem leitura, o painel avisa e mostra "Sem leitura recente".
+O **Status do ponto** original (sensor + análise local da imagem) continua como era.
 
-A API calcula o próprio nível final com limiares em centímetros definidos no servidor (`PLUVIA_LIMIARES_AGUA_CM`, padrão 5, 15 e 30 cm).
-Os dois conjuntos de limites ainda são independentes e provisórios: calibrar com o sensor instalado. A tela mostra o nível final da API como legenda da tabela de relação.
-
-## Cenários simulados e limitações
-
-- Previsões com cenário diferente de `real` (`chuva_moderada`, `chuva_forte`, `chuva_extrema`) são da demonstração e vêm com um aviso: a chuva foi substituída.
-- A chuva em tempo real vem do Open-Meteo, que subestima o INMET usado no treino (cerca de 22% no total diário e 64% no pico horário).
-- A tabela por nível (matriz de confusão) só existe no MLflow para o cenário A; para o B a aba informa que não há.
-- A classificação das fotos é feita pela DAG (a cada 15 min), então a foto mais nova pode aparecer "aguardando IA" por alguns minutos.
-- O CLIP (`classificador.py`) agora roda só na API; o dashboard não precisa mais de `torch`.
+Cenários simulados (`chuva_moderada`, `chuva_forte`, `chuva_extrema`) vêm sempre com um aviso. A chuva em tempo real vem do Open-Meteo, que subestima o INMET usado no treino (cerca de 22% no total diário e 64% no pico horário). A classificação das fotos no banco é feita pela DAG (a cada 15 min), então a foto mais nova pode aparecer "aguardando IA" por alguns minutos.

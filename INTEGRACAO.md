@@ -13,9 +13,9 @@ O `schema.sql` completo é executado automaticamente apenas na criação de um v
 
 ## Contrato MQTT
 
-- `pluvia/<id>/leituras`: JSON UTF-8, por exemplo `{"sensor_id":"PLUVIA_01","distancia_cm":12.5}`. Distância numérica finita entre 2 e 400 cm. O timestamp é atribuído pelo PostgreSQL na recepção; não é o horário medido pela placa.
+- `pluvia/<id>/leituras`: JSON UTF-8, por exemplo `{"sensor_id":"sensor01","distancia_cm":12.5}`. Distância numérica finita entre 2 e 400 cm. O timestamp é atribuído pelo PostgreSQL na recepção; não é o horário medido pela placa.
 - `pluvia/<id>/camera`: bytes JPEG, até 2 MiB; o identificador do tópico deve conter apenas letras ASCII, números, `_` ou `-`. O coletor verifica marcadores JPEG, sem decodificar a imagem.
-- O firmware publica nos tópicos `pluvia/sensor01/...` e o `sensor_id` do JSON é `PLUVIA_01`. A tabela `sensores` casa os dois (`sensor_id` e `alias_topico`): o coletor grava sempre o id canônico (`PLUVIA_01`) em `leituras_sensor` e `fotos_sensor`, aceitando qualquer um dos dois ids. O firmware não precisa ser regravado. Sensor não cadastrado continua sendo gravado, com o id recebido, sem bairro. As pastas de fotos seguem o id do tópico (`data/imagens/sensor01/`); no dashboard ainda é preciso selecionar a câmera `sensor01` manualmente.
+- O firmware publica `sensor01` no tópico (`pluvia/sensor01/...`) e no JSON, então o dashboard associa a câmera ao sensor automaticamente. Leituras antigas gravadas como `PLUVIA_01` continuam no histórico com esse nome. A tabela `sensores` liga cada id ao bairro (`unidade_id`) e à altura de montagem; o `alias_topico` serve para um id de tópico diferente do `sensor_id`, quando houver, e o coletor grava o `sensor_id` cadastrado. Sensor não cadastrado continua sendo gravado, com o id recebido, sem bairro.
 - `nivel_agua_cm` = altura de montagem − distância, com mínimo 0. A altura vem de `sensores.altura_montagem_cm` ou, se vazia, de `PLUVIA_ALTURA_CM`; sem nenhuma das duas fica NULL. `fotos_sensor.caminho` é relativo a `data/` (ex.: `imagens/sensor01/<data>.jpg`).
 - O broker local é anônimo e sem TLS; use apenas em rede controlada.
 

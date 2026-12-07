@@ -8,6 +8,6 @@ WORKDIR /app
 COPY embarcado/requirements.txt embarcado/requirements.txt
 RUN pip install --no-cache-dir -r embarcado/requirements.txt
 
-COPY embarcado/coletor.py embarcado/armazenamento.py embarcado/simulador.py embarcado/
+COPY embarcado/coletor.py embarcado/alerta_email.py embarcado/armazenamento.py embarcado/simulador.py embarcado/
 
 CMD ["python", "embarcado/coletor.py"]

@@ -157,6 +157,18 @@ def metricas_por_ano(cenario):
     return artefato_csv(run_final(cenario), f"relatorios/metricas_por_ano_final_{cenario}.csv")
 
 
+@com_cache(300)
+def run_do_modelo(nome_modelo, alias="campeao"):
+    """run_id do run que gerou a versao do modelo com o alias dado (guarda a importancia das variaveis)."""
+    if not nome_modelo:
+        raise FonteIndisponivel("modelo desconhecido")
+    base = _mlflow()
+    r = _requisicao("GET", f"{base}/api/2.0/mlflow/registered-models/alias", params={"name": nome_modelo, "alias": alias})
+    if r.status_code != 200:
+        raise FonteIndisponivel(f"MLflow sem o alias {alias} de {nome_modelo} ({r.status_code})")
+    return _json(r, base)["model_version"]["run_id"]
+
+
 def painel_validacao(cenario):
     """Figura de validacao do modelo final (curvas e erro por ano), gerada pelo notebook 02."""
     return artefato(run_final(cenario), f"figuras/painel_final_{cenario}.png")
