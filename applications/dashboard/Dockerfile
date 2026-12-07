@@ -1,5 +1,5 @@
-# Dashboard Streamlit. Sem a IA de imagem por padrao (torch/transformers somam ~2 GB);
-# para incluir: docker compose build --build-arg COM_IA=1 dashboard
+# Dashboard Streamlit. As fotos sao classificadas pela DAG de ingestao (via API), entao a imagem nao precisa de
+# torch/transformers. O ARG COM_IA continua disponivel para quem quiser o classificador local.
 FROM python:3.11-slim
 
 ARG COM_IA=0
@@ -10,7 +10,8 @@ COPY applications/dashboard/requirements.txt applications/dashboard/requirements
 RUN pip install --no-cache-dir -r applications/dashboard/requirements.txt \
  && if [ "$COM_IA" = "1" ]; then pip install --no-cache-dir -r applications/dashboard/requirements-ia.txt; fi
 
-COPY applications/dashboard/app.py applications/dashboard/classificador.py applications/dashboard/
+COPY applications/dashboard/app.py applications/dashboard/fontes.py applications/dashboard/classificador.py applications/dashboard/
+COPY src/fusao.py src/fusao.py     # a mesma regra de fusao da API
 
 EXPOSE 8501
 CMD ["streamlit", "run", "applications/dashboard/app.py", "--server.address=0.0.0.0", "--server.port=8501", "--server.headless=true"]

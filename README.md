@@ -19,7 +19,7 @@ O mapa completo de pastas está em [`docs/estrutura.md`](docs/estrutura.md). O p
 | `embarcado/coletor.py` | Assina o broker e salva leituras no PostgreSQL e fotos em `data/imagens/` |
 | `embarcado/simulador.py` | Simula a ESP32 publicando leituras e, opcionalmente, uma foto via MQTT |
 | `frontend/` | Protótipo visual independente, sem broker ou hardware |
-| `applications/dashboard/` | Dashboard Streamlit com nível da água e análise das fotos por IA |
+| `applications/dashboard/` | Dashboard Streamlit: sensor e fotos, risco por bairro, métricas do modelo e saúde do sistema |
 | `schematics/` | Esquemático das ligações |
 | `docs/` | Guia de montagem, gravação e solução de problemas; diagrama da arquitetura |
 | `embarcado/test_coletor.py`, `tests/` | Testes do coletor, do modelo, do alerta e do dashboard |
@@ -36,7 +36,7 @@ O mapa completo de pastas está em [`docs/estrutura.md`](docs/estrutura.md). O p
    para `postgresql://pluvia:SENHA@localhost:5432/pluvia`, usando a senha escolhida (caracteres especiais
    na URL devem ser codificados). No PowerShell: `$env:PLUVIA_DB_URL = 'postgresql://pluvia:SENHA@localhost:5432/pluvia'`.
 6. Coletor: `python embarcado/coletor.py` (outro computador: defina `PLUVIA_BROKER` com o IP dele).
-7. Dashboard: `pip install -r applications/dashboard/requirements.txt`, configure a mesma `PLUVIA_DB_URL` no terminal e execute
+7. Dashboard: no Docker Compose ele já sobe em http://localhost:8501. Para rodar fora do Docker: `pip install -r applications/dashboard/requirements.txt`, configure `PLUVIA_DB_URL` e, se quiser as abas de risco, modelo e sistema, `PLUVIA_API_URL`, `PLUVIA_MLFLOW_URL`, `PLUVIA_AIRFLOW_URL`, `AIRFLOW_ADMIN_USER`/`AIRFLOW_ADMIN_PASSWORD` e `PLUVIA_BROKER`, e execute
    `streamlit run applications/dashboard/app.py`.
 
 As leituras novas ficam no banco; o CSV antigo nao e importado automaticamente. As imagens ficam em disco e cada uma e registrada em `fotos_sensor`. A tabela `unidades` nasce vazia: depois de subir o banco, rode `python api/importar_dataset.py` (com `PLUVIA_DB_URL`) para carregar o dataset historico, cadastrar os bairros e ligar o sensor ao bairro de `PLUVIA_BAIRRO_SENSOR`.

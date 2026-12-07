@@ -20,6 +20,7 @@ x-airflow: &airflow
     AIRFLOW__CORE__DEFAULT_TIMEZONE: America/Recife
     AIRFLOW__WEBSERVER__SECRET_KEY: ${AIRFLOW_SECRET_KEY:?defina no .env}
     AIRFLOW__SCHEDULER__ENABLE_HEALTH_CHECK: "true"
+    AIRFLOW__API__AUTH_BACKENDS: airflow.api.auth.backend.basic_auth,airflow.api.auth.backend.session   # o dashboard le a ultima execucao de cada DAG
     PYTHONPATH: /opt/airflow/pluvia/src
     PLUVIA_DB_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres/${POSTGRES_DB}
     MLFLOW_TRACKING_URI: http://mlflow:5000
@@ -157,6 +158,13 @@ services:
       dockerfile: applications/dashboard/Dockerfile
     environment:
       PLUVIA_DB_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres/${POSTGRES_DB}
+      PLUVIA_API_URL: http://api:8000
+      PLUVIA_MLFLOW_URL: http://mlflow:5000
+      PLUVIA_AIRFLOW_URL: http://airflow-webserver:8080
+      AIRFLOW_ADMIN_USER: ${AIRFLOW_ADMIN_USER:-admin}
+      AIRFLOW_ADMIN_PASSWORD: ${AIRFLOW_ADMIN_PASSWORD:?defina no .env}
+      PLUVIA_BROKER: ${PLUVIA_BROKER:-mosquitto}
+      PLUVIA_BROKER_PORTA: ${PLUVIA_BROKER_PORTA:-1883}
     ports:
       - "8501:8501"
     volumes:

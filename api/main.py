@@ -309,10 +309,6 @@ def leituras(
     ]
 
 
-def _cenario_do_modelo(nome):
-    return "B" if nome.endswith("_cenario_B") else "A"
-
-
 def _metricas_do_cenario(metricas, cenario):
     """O run ligado ao modelo guarda as metricas dos dois cenarios com prefixo (A_pr_auc, B_pr_auc): devolve so as
     do cenario do modelo, sem o prefixo (pr_auc). Se o run nao usa prefixo, devolve como esta."""
@@ -321,11 +317,13 @@ def _metricas_do_cenario(metricas, cenario):
     return do_cenario or metricas
 
 
-@app.get("/metricas", summary="Metricas do modelo ativo")
-def metricas():
+@app.get("/metricas", summary="Metricas do modelo ativo (cenario A: com a chuva do dia; B: so acumulados)")
+def metricas(cenario: Literal["A", "B"] = "A"):
+    nome_modelo = MODELOS_POR_CENARIO[cenario]
+
     try:
         modelo = client.get_model_version_by_alias(
-            MODEL_NAME, MODEL_ALIAS
+            nome_modelo, MODEL_ALIAS
         )
 
         run = client.get_run(modelo.run_id)
@@ -339,7 +337,7 @@ def metricas():
                 "risco_alagamento_cenario_B": "final_logistica_cenarioB"
             }
 
-            nome_run = nomes_runs.get(MODEL_NAME)
+            nome_run = nomes_runs.get(nome_modelo)
 
             experimento = client.get_experiment_by_name(
                 "alagamento_modelagem"
@@ -370,13 +368,13 @@ def metricas():
             run = runs[0]
 
         return {
-            "modelo": MODEL_NAME,
+            "modelo": nome_modelo,
             "versao": modelo.version,
             "alias": MODEL_ALIAS,
-            "cenario": _cenario_do_modelo(MODEL_NAME),
+            "cenario": cenario,
             "run_id_metricas": run.info.run_id,
             "metricas_vinculadas_ao_modelo": vinculo_direto,
-            "metricas": _metricas_do_cenario(run.data.metrics, _cenario_do_modelo(MODEL_NAME))
+            "metricas": _metricas_do_cenario(run.data.metrics, cenario)
         }
 
     except HTTPException:

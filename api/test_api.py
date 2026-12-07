@@ -272,3 +272,14 @@ def test_metricas_sem_prefixo_de_cenario():
     d = client.get("/metricas").json()
 
     assert d["cenario"] == "A" and "pr_auc" in d["metricas"] and not any(k.startswith("A_") for k in d["metricas"])
+
+
+def test_metricas_do_cenario_b():
+    d = client.get("/metricas?cenario=B").json()
+
+    assert d["cenario"] == "B" and d["modelo"] == "risco_alagamento_cenario_B"
+    assert "pr_auc" in d["metricas"] and not any(k.startswith("B_") for k in d["metricas"])
+
+
+def test_metricas_cenario_invalido():
+    assert client.get("/metricas?cenario=Z").status_code == 422
