@@ -11,7 +11,8 @@ RUN pip install --no-cache-dir -r applications/dashboard/requirements.txt \
  && if [ "$COM_IA" = "1" ]; then pip install --no-cache-dir -r applications/dashboard/requirements-ia.txt; fi
 
 COPY applications/dashboard/app.py applications/dashboard/fontes.py applications/dashboard/classificador.py applications/dashboard/
-COPY src/fusao.py src/fusao.py     # a mesma regra de fusao da API
+# fusao.py (a mesma regra de fusao da API) e validacao.py (marcas da validacao cruzada); so biblioteca padrao
+COPY src/fusao.py src/validacao.py src/
 
 EXPOSE 8501
 CMD ["streamlit", "run", "applications/dashboard/app.py", "--server.address=0.0.0.0", "--server.port=8501", "--server.headless=true"]

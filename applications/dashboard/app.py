@@ -25,6 +25,7 @@ sys.path.insert(0, str(RAIZ / "src"))        # fusao.py: a mesma regra de fusao 
 
 import fontes
 import fusao
+import validacao
 
 COLS_ANALISE = [
     "arquivo",
@@ -539,7 +540,7 @@ def secao_integracao(conn, agora, hoje, altura, limites, limites_validos):
                                         fundido["nivel_final"] if fundido else None, fundido["origens"] if fundido else []),
                          hide_index=True)
             if risco is not None:
-                st.caption(f"A API, com os limiares em cm do servidor, calcula o nível final {rotulo_nivel(risco['nivel_final'])} "
+                st.caption(f"A API, com os limites padrão (25/50/75% da altura do sensor), calcula o nível final {rotulo_nivel(risco['nivel_final'])} "
                            f"(sensor: {risco['sensor_status']}). Este painel usa os limites da barra lateral.")
     coords = fontes.coordenadas_bairros(conn)
     ponto = coords[coords["bairro"] == bairro] if bairro else coords.iloc[0:0]
@@ -599,6 +600,49 @@ def secao_risco(conn, agora, hoje):
     else:
         st.line_chart(historico.set_index("gerada_em")[["probabilidade"]])
         st.caption(f"{len(historico)} previsões de {bairro} nos últimos 7 dias · cada ponto é uma execução da DAG.")
+
+
+def secao_validacao(conn, agora):
+    """Validacao cruzada: o que o modelo previu contra o que o sensor e a foto mediram (dados_campo_dia, DAG pluvia_preparacao)."""
+    st.subheader("Validação cruzada: previsão × sensor × foto")
+    st.caption("O sensor não treina o modelo (não há histórico), mas pode desmenti-lo. Cada marca é uma pista, não um veredito: "
+               "o sensor cobre um ponto e o modelo, o bairro inteiro.")
+    df = fontes.dados_campo(conn, 14)
+    if df.empty:
+        st.info("Ainda não há dados de campo. A DAG pluvia_preparacao os gera de hora em hora a partir do sensor, das fotos e das previsões.")
+        return
+    marcas = ["modelo_subestimou", "alarme_sem_confirmacao", "foto_sensor_divergem"]
+    k = st.columns(4)
+    k[0].metric("Dias de campo avaliados", len(df), help="Sensor x dia com leitura ou foto nos últimos 14 dias.")
+    k[1].metric("Modelo subestimou", int((df["modelo_subestimou"] == True).sum()), help="O sensor ficou 2 níveis ou mais acima do que o modelo previu.")
+    k[2].metric("Alarme sem confirmação", int((df["alarme_sem_confirmacao"] == True).sum()), help="O modelo previu Alerta ou Crítico e o sensor ficou em Normal.")
+    k[3].metric("Foto e ultrassom divergem", int((df["foto_sensor_divergem"] == True).sum()), help="Foto e sensor a 2 níveis ou mais de distância: um deles pode estar errado.")
+
+    def texto_marcas(linha):
+        m = {c: (None if pd.isna(linha[c]) else bool(linha[c])) for c in marcas}
+        return " · ".join(f"⚠️ {t}" for c, t in zip(marcas, ("modelo subestimou", "alarme sem confirmação", "foto × ultrassom divergem")) if m[c]) or "—"
+
+    def nivel(valor):
+        return rotulo_nivel(None if pd.isna(valor) else valor)
+
+    st.dataframe(pd.DataFrame({
+        "Dia": [d.strftime("%d/%m") for d in df["dia"]], "Sensor": df["sensor_id"], "Bairro": df["bairro"].fillna("—"),
+        "Nível do sensor": [nivel(v) for v in df["nivel_sensor"]], "Nível do modelo": [nivel(v) for v in df["nivel_modelo"]],
+        "Nível da foto": [nivel(v) for v in df["nivel_foto"]], "Divergências": [texto_marcas(l) for _, l in df.iterrows()]}),
+        hide_index=True)
+    por_dia = df.groupby("dia")[["nivel_sensor", "nivel_modelo"]].max().astype(float).sort_index()
+    st.line_chart(por_dia.rename(columns={"nivel_sensor": "sensor", "nivel_modelo": "modelo"}))
+    st.caption("Maior nível do dia (0 a 3) medido pelo sensor e previsto pelo modelo.")
+
+    detalhes = []
+    for _, l in df.iterrows():
+        m = {c: (None if pd.isna(l[c]) else bool(l[c])) for c in marcas}
+        n = {c: None if pd.isna(l[c]) else int(l[c]) for c in ("nivel_sensor", "nivel_modelo", "nivel_foto")}
+        detalhes += [f"**{l['dia']:%d/%m} · {l['sensor_id']}:** {f}" for f in validacao.explicar(m, n["nivel_sensor"], n["nivel_modelo"], n["nivel_foto"])]
+    if detalhes:
+        with st.expander(f"O que cada divergência quer dizer ({len(detalhes)})"):
+            for d in detalhes:
+                st.markdown(d)
 
 
 def secao_modelo_extra():
@@ -1044,6 +1088,10 @@ def main():
         agora = datetime.now(timezone.utc)
         executar_com_banco(secao_risco, agora, agora.astimezone(FUSO).date())
 
+    @st.fragment(run_every=30)
+    def painel_validacao():
+        executar_com_banco(secao_validacao, datetime.now(timezone.utc))
+
     @st.fragment(run_every=60)
     def painel_modelo_extra():
         secao_modelo_extra()
@@ -1063,6 +1111,10 @@ def main():
 
     with abas[1]:
         painel_risco()
+
+        st.divider()
+
+        painel_validacao()
 
     with abas[2]:
         @st.fragment(run_every=60)

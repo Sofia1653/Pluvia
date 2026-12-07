@@ -2,7 +2,7 @@ Situação em 07/12/2026
 
 - Fase 1 (núcleo de dados): concluída; falta demonstrar a publicação MQTT e a persistência (CC 1).  
 - Fase 2 (ML): quase concluída e com o modelo registrado no MLflow do Compose local; faltam a seção "Protocolo" do notebook e os prints no relatório.  
-- Fase 3 (integração): ingestão, clima, inferência, fusão, `/risco` e o dashboard (quatro abas, com o painel original do Thiago preservado) estão implementados e verificados no Compose, com o sensor simulado, de ponta a ponta. A `feat/integracao-sensor` já recebeu a `integration` (merge feito, ainda não enviado). Falta a validação cruzada, os alertas de falha das DAGs, os prints do Airflow, a rodada com o ESP32 real, o `docker compose up` numa máquina limpa e a calibração dos limiares.  
+- Fase 3 (integração): feita no código e verificada no Compose com o sensor simulado, de ponta a ponta: ingestão, clima, inferência, preparação com validação cruzada, aviso de falha das DAGs, `/risco` com fusão, dashboard (painel do Thiago preservado) e diagrama integrado. Falta o `docker compose up` completo numa máquina limpa, os prints do Airflow, a rodada com o ESP32 real, a calibração dos limiares e (opcional) o retreino.  
 - Fase 4 (documentação): o relatório de embarcados, as evidências de bancada, o README completo e as instruções de execução estão feitos (Beatriz e Sofia). Faltam o relatório SBC (AM), os integrantes com @ e o link do Sites no README e o diagrama com o pipeline integrado. Pelo grupo, o firmware ganhou tarefas FreeRTOS e LED indicador, e o coletor, o alerta por e-mail (ver `docs/pendencias_embarcados.md`). Os prazos de 03/12 já passaram; a Mostra TechDesign é em 12/12.  
 - Legenda: [x] feito e verificado · [~] parcial, ou implementado e testado mas ainda não executado ponta a ponta · [ ] pendente.  
 
@@ -22,7 +22,7 @@ Dados e EDA (15%)
 - [x]  ~~Estatísticas descritivas em tabela (média, desvio, mínimo, máximo, quartis, % de ausentes por coluna) e a proporção de positivos (evento raro: dizer o desbalanceamento em número).~~  
 - [x]  ~~Tratamento de dados com justificativa por decisão, uma frase cada: ausentes (por que dias\_desde\_ultimo\_alag fica vazia e como foi imputada), normalização (necessária para KNN e MLP, desnecessária para árvores), encoding de bairro e regional (one-hot ou target encoding, e o risco de vazamento), colunas removidas por vazamento (n\_registros\_alag\*).~~  
 - [x]  ~~No mínimo 5 visualizações, cada uma com um parágrafo de interpretação ("o que mostra" e "o que isso significa para o modelo"). Sugestão: taxa de alagamento por faixa de chuva; ocorrências por mês ou ano; alagamentos por bairro; ausentes por coluna; correlação entre variáveis de chuva e maré; distribuição do nível do sensor.~~  
-- [~]  Preparação reproduzível: `src/preparacao.py` é usado pelo notebook e está embutido no modelo (o `Preparador` roda dentro do `ModeloRisco`, então a API e a DAG de inferência aplicam a mesma normalização e o mesmo encoding); não há DAG de preparação separada.  
+- [x] ~~Preparação reproduzível: a função de limpeza é a mesma no notebook e na DAG do Airflow, importada de src/, para não divergir.~~ Todas as DAGs importam de `src/` (chuva, maré, fusão, campo, validação). A limpeza, a normalização e o encoding do modelo (`src/preparacao.py`) rodam dentro do `ModeloRisco`, o mesmo no notebook, na API e na inferência.  
 - [x] ~~Métricas e protocolo (definir ANTES de treinar, a especificação pede "métricas previamente definidas")~~  
 - [x]  ~~Escolher e justificar as métricas para evento raro: PR-AUC, recall nos top 1% e F1 da~~   
 - [ ] classe positiva, não acurácia. Escrever isso numa seção "Protocolo" do notebook.
@@ -76,8 +76,8 @@ Ingestão:
 	Preparação:
 
 - [x] ~~\[Obrigatório\] Agregação diária do sensor em \`sensor\_dia\` (nível máximo, mediana em janela para filtrar ruído do ultrassom, fração de fotos com lixo ou água), com \`ON CONFLICT\` na chave (sensor, dia).~~ Tabela `sensor_dia`, upsert na chave (sensor, dia).  
-- [~]  \[Obrigatório\] DAG de preparação: limpeza, tratamento de ausentes e montagem das features do dia atual com o mesmo \`src/preparacao.py\` do notebook de EDA (normalização, encoding). Grava uma tabela pronta para treino. As variáveis do dia saem da tarefa `preparar_features` da DAG `pluvia_inferencia` (`src/features_hoje.py`) e ficam em `previsoes.features`; normalização e encoding rodam dentro do modelo. O histórico de alagamentos entra neutro (não há Defesa Civil depois de 2021). Não grava tabela pronta para treino.  
-- [ ]  \[Obrigatório\] Disponibilização para treino: a saída da preparação fica num local que o notebook, o script de treino e o MLflow leiam (tabela ou arquivo versionado). Hoje o treino ainda lê o CSV; `dataset_historico` está no banco, mas sem dados novos.  
+- [x] ~~\[Obrigatório\] DAG de preparação: limpeza, tratamento de ausentes e montagem das features do dia atual com o mesmo `src/preparacao.py` do notebook de EDA (normalização, encoding). Grava uma tabela pronta para treino.~~ Duas partes: as variáveis de hoje por bairro saem de `preparar_features` (`pluvia_inferencia`, `src/features_hoje.py`; o histórico de alagamentos entra neutro); a tabela pronta com dados de campo (`dados_campo_dia`: chuva, maré, nível do sensor, fotos e previsão por sensor e dia) é gravada pela `pluvia_preparacao`.  
+- [~]  \[Obrigatório\] Disponibilização para treino: a saída da preparação fica num local que o notebook, o script de treino e o MLflow leiam (tabela ou arquivo versionado). `dados_campo_dia` no Postgres, com `campo.carregar_dados_campo(conn)` que a devolve como `DataFrame`. Os notebooks ainda treinam com o dataset histórico: a tabela de campo é a base de um futuro retreino (hoje tem poucos dias).  
     
   Inferência:  
 - [x] ~~\[Obrigatório\] Passo de inferência: depois da preparação, chama a API e grava as previsões em `previsoes` (com `modelo_versao`), para o dashboard mostrar. Dispara por agendamento.~~ `pluvia_inferencia` (de hora em hora) verificada no Compose em 06/12: 3 execuções com sucesso (uma agendada, sem ninguém disparar), 78 bairros cada, modelo B v1.  
@@ -85,14 +85,14 @@ Ingestão:
 - [x] ~~\[Obrigatório\] Fusão por regra do nível (`nivel_modelo`, `nivel_sensor`, `nivel_foto`, `nivel_final` = máximo).~~ Feita no `/risco` (`src/fusao.py`) e não gravada em `previsoes`: sensor e foto mudam a cada minuto e só existem nos bairros com sensor. Verificada ao vivo: Afogados com 18 cm de água (nível 2) e modelo em 0 dá `nivel_final` 2, origem sensor. Limiares provisórios. O `src/alerta.py` (lê CSV) está obsoleto e ainda não foi removido.  
     
   Validação cruzada:  
-- [ ] Tarefa que cruza \`previsoes\` com \`sensor\_dia\` e registra "modelo subestimou" (modelo nível baixo, sensor nível alto).  
-- [ ] Tarefa que registra "leitura inconsistente" quando foto e ultrassom divergem. Responde "e se o sensor falhar?".  
+- [x] ~~Tarefa que cruza `previsoes` com `sensor_dia` e registra "modelo subestimou" (modelo nível baixo, sensor nível alto).~~ `pluvia_preparacao` (tarefa `cruzar_previsao_sensor`, `src/validacao.py`), com seção no dashboard. Também marca "alarme sem confirmação". Verificado no Compose.  
+- [x] ~~Tarefa que registra "leitura inconsistente" quando foto e ultrassom divergem. Responde "e se o sensor falhar?".~~ Marca `foto_sensor_divergem` (2 níveis ou mais de distância), listada e explicada no dashboard. Verificado no Compose.  
     
   Retreino:  
 - [ ] \[Se der tempo; tratar como trabalho futuro no relatório\] DAG que treina, registra no MLflow e promove o modelo se a métrica melhorar. O sensor só vira feature quando houver meses de leituras.
 
   Operação e demonstração  
-- [~]  \[Obrigatório\] Agendamento, retentativas e alertas de falha configurados. Agendamento e retentativas (3, com espera crescente) configurados nas DAGs de ingestão, clima e inferência; alertas de falha (e-mail, Telegram ou callback) ainda não.  
+- [x] ~~\[Obrigatório\] Agendamento, retentativas e alertas de falha configurados.~~ Agendamento e retentativas (3, com espera crescente) nas DAGs; aviso de falha por e-mail (`src/alertas_dag.py`, no máximo 1 por DAG por hora) com as mesmas variáveis `ALERTA_EMAIL_*` do coletor. Testado com SMTP simulado; o envio real depende de configurar o e-mail no `.env`.  
 - [x] ~~\[Obrigatório\] Testar a DAG com dados novos chegando do ESP32 (ou do simulador com `--variar`) durante a demonstração.~~ Verificado com o simulador (publicação → MQTT → banco → DAG → API → dashboard). Falta repetir com o ESP32 real.  
 - [ ] \[Obrigatório\] Prints da interface do Airflow com as DAGs executadas, para o relatório e a apresentação.
 
@@ -125,7 +125,7 @@ Ingestão:
       Docker
 
 - [x]  ~~Docker Compose com serviços nomeados: mosquitto, postgres, coletor, airflow (+ banco do Airflow), mlflow, api, dashboard. Requisitos:~~  
-- [ ]  docker compose up (um único comando) sobe tudo e funciona numa máquina limpa. Ainda há passos manuais: `applications/api/importar_dataset.py` (popula `dataset_historico` e `unidades`) e os notebooks 01 e 02 (registram o modelo, ~40 min). Sem eles, numa máquina limpa o banco e o Registry ficam vazios. Além disso, o rebuild da API foi feito sem rede (cópia do código sobre a imagem anterior): um `docker compose build` normal ainda não foi repetido.  
+- [~]  docker compose up (um único comando) sobe tudo e funciona numa máquina limpa. Agora a primeira subida restaura o retrato do MLflow (`data/mlflow_snapshot.tar.gz`), importa o dataset se `csv/dataset_ml_bairro_dia_completo.csv` existir e ativa as DAGs; o healthcheck do Postgres passou a testar via TCP. Cada serviço foi testado (inclusive o import num banco limpo), mas o `up` completo numa máquina limpa ainda não. O CSV (47 MB, fora do Git) continua manual.  
 - [x]  ~~Healthchecks e depends\_on, para a API só subir depois do MLflow e do banco.~~  
 - [x]  ~~Variáveis em .env (exemplo em .env.example), sem senhas no Git.~~  
 - [x]  ~~Volumes persistentes para banco, MLflow e imagens.~~  
@@ -138,11 +138,11 @@ Fase 4 — Documentação e relatórios (começar a escrever na Fase 4; fechar a
 
 - [ ]  README (exigido pelas duas disciplinas):  
 - [ ]  Nome e sobrenome de cada integrante com o @ do GitHub (hoje só os nomes).  
-- [ ]  Nome da solução e descrição breve.  
+- [x] ~~Nome da solução e descrição breve.~~ No README: PLUVIA, com a descrição do sistema.  
 - [ ]  Link do Google Sites do projeto (a especificação de AM exige).  
 - [x]  ~~Instruções detalhadas de compilar e executar: pré-requisitos, cp .env.example .env, docker compose up, endereços de cada serviço (dashboard, Airflow, MLflow, API /docs), como gravar o firmware e como rodar o simulador.~~  
 - [x]  ~~Requisitos de hardware e lista do kit; tabela de tópicos MQTT (já existe, manter atualizada com a câmera).~~  
-- [~]  Atualizar docs/arquitetura\_pluvia.png e o esquemático para incluir banco, Airflow, MLflow e API, e a câmera, se ainda não constar. O diagrama da Beatriz já tem banco, câmera e o alerta por e-mail, mas mostra o modelo como "separado do fluxo embarcado" (combinação em `src/alerta.py`) e não tem Airflow, API nem MLflow: precisa mostrar o pipeline integrado.  
+- [x] ~~Atualizar docs/arquitetura\_pluvia.png e o esquemático para incluir banco, Airflow, MLflow e API, e a câmera, se ainda não constar.~~ Novo `docs/arquitetura_integrada.png` e `.svg` (gerados por `docs/gerar_arquitetura_integrada.py`) com sensor, coleta, banco, as 4 DAGs, MLflow, API e dashboard; o README o mostra. O diagrama só embarcado da Beatriz foi mantido porque o relatório dela o usa. O esquemático das ligações não mudou (sem hardware novo).  
 - [ ]  Relatório SBC (AM) em reports/, no template sem alterar margens, fonte ou colunas (fora do formato \= nota 0 em Comunicação). Seções: resumo, introdução, trabalhos relacionados, dados e EDA, metodologia (validação e métricas), modelagem e resultados, MLOps e arquitetura, resultados da integração, limitações e conclusão. Incluir limitações, entre elas que o dataset histórico (2014–2021) não tem nível medido, que a classificação de imagem é zero-shot ou treinada com poucas fotos, e como trabalho futuro validar o risco previsto contra o sensor.  
 - [~]  Relatório CSBC/ABNT2 (Embarcados) em docs/, como Projeto\_Embarcados\_GrupoX.pdf: introdução, metodologia, resultados, códigos em apêndice. Conteúdo: hardware e ligações, firmware, fluxo MQTT, testes de bancada, problemas encontrados (brownout, SD e IO14/15) e dashboard. `docs/Projeto_Embarcados_Grupo2.pdf` (e HTML) entregue pela Sofia e pela Beatriz, com evidências em `docs/evidencias/`. A nota deles em `docs/pendencias_embarcados.md` diz que é uma versão própria e não o template oficial: conferir contra o template.  
 - [~]  Referências (artigos, dados da Prefeitura/APAC/Defesa Civil) nos dois relatórios, e a fonte de cada base em csv/fontes\_de\_dados.csv. O relatório de embarcados tem referências. Faltam as do relatório SBC (AM) e acrescentar a fonte F18 (Open-Meteo) em `csv/fontes_de_dados.csv`.  

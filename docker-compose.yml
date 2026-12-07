@@ -25,6 +25,13 @@ x-airflow: &airflow
     PLUVIA_DB_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres/${POSTGRES_DB}
     MLFLOW_TRACKING_URI: http://mlflow:5000
     PLUVIA_API_URL: http://api:8000          # a DAG de ingestao classifica as fotos pela API
+    PLUVIA_ALTURA_CM: ${PLUVIA_ALTURA_CM:-30}   # altura padrao para converter o nivel da agua em % (dados de campo)
+    PLUVIA_DASHBOARD_URL: ${PLUVIA_DASHBOARD_URL:-http://localhost:8501}
+    ALERTA_EMAIL_USUARIO: ${ALERTA_EMAIL_USUARIO:-}      # aviso de falha das DAGs (src/alertas_dag.py); vazio = so no log
+    ALERTA_EMAIL_SENHA: ${ALERTA_EMAIL_SENHA:-}
+    ALERTA_EMAIL_DESTINO: ${ALERTA_EMAIL_DESTINO:-}
+    ALERTA_SMTP_SERVIDOR: ${ALERTA_SMTP_SERVIDOR:-smtp.gmail.com}
+    ALERTA_SMTP_PORTA: ${ALERTA_SMTP_PORTA:-587}
     PLUVIA_DADOS_DIR: /opt/airflow/data
     TZ: America/Recife
   volumes:
@@ -66,7 +73,9 @@ services:
       - pg_dados:/var/lib/postgresql/data
       - ./schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro   # so roda na primeira vez (volume vazio)
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      # -h 127.0.0.1: via TCP. Num volume novo o Postgres sobe antes um servidor temporario que so escuta no socket local; sem o -h o
+      # healthcheck dava "saudavel" cedo demais e quem conecta por TCP (coletor, dados-init) falhava na primeira subida.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -114,8 +123,30 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+  # Primeira subida: restaura o retrato do MLflow (experimentos, runs, metricas e o registro dos modelos), gerado pelos notebooks
+  # 01 e 02 com semente fixa. Se o volume ja tem dados (mlflow.db), nao faz nada. Para refazer do zero: docker compose down -v.
+  mlflow-init:
+    image: ghcr.io/mlflow/mlflow:v3.1.4
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        if [ -f /mlflow/mlflow.db ]; then
+          echo "volume do MLflow ja tem dados: nada a restaurar"
+        elif [ -f /snapshot/mlflow_snapshot.tar.gz ]; then
+          tar -xzf /snapshot/mlflow_snapshot.tar.gz -C /mlflow && echo "retrato do MLflow restaurado (data/mlflow_snapshot.tar.gz)"
+        else
+          echo "sem retrato do MLflow: rode os notebooks 01 e 02 (veja o README)"
+        fi
+    volumes:
+      - mlflow_dados:/mlflow
+      - ./data/mlflow_snapshot.tar.gz:/snapshot/mlflow_snapshot.tar.gz:ro
+    restart: "no"
+
   mlflow:
     image: ghcr.io/mlflow/mlflow:v3.1.4
+    depends_on:
+      mlflow-init:
+        condition: service_completed_successfully
     command: >
       mlflow server --host 0.0.0.0 --port 5000
       --backend-store-uri sqlite:////mlflow/mlflow.db
@@ -133,6 +164,23 @@ services:
       start_period: 20s
     restart: unless-stopped
 
+  # Importa o dataset historico e cadastra os bairros e o bairro do sensor (idempotente). Sem csv/dataset_ml_bairro_dia_completo.csv
+  # ele avisa o que fazer e termina sem erro, para nao travar o `docker compose up`. Para rodar de novo: docker compose run --rm dados-init
+  dados-init:
+    build:
+      context: .
+      dockerfile: applications/api/Dockerfile
+    command: ["python", "api/importar_dataset.py"]
+    environment:
+      PLUVIA_DB_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres/${POSTGRES_DB}
+      PLUVIA_BAIRRO_SENSOR: ${PLUVIA_BAIRRO_SENSOR:-Afogados}
+    volumes:
+      - ./csv:/app/csv:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
   api:
     build:
       context: .
@@ -141,6 +189,7 @@ services:
       PLUVIA_DB_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres/${POSTGRES_DB}
       PLUVIA_BROKER: ${PLUVIA_BROKER:-mosquitto}
       PLUVIA_BROKER_PORTA: ${PLUVIA_BROKER_PORTA:-1883}
+      PLUVIA_ALTURA_CM: ${PLUVIA_ALTURA_CM:-30}      # altura padrao para converter o nivel da agua em % (mesma regra do painel)
       MLFLOW_TRACKING_URI: http://mlflow:5000
 
     volumes:
@@ -242,6 +291,34 @@ services:
       retries: 10
       start_period: 30s
     restart: unless-stopped
+
+  # As DAGs do Airflow nascem pausadas. Este servico ativa as do pipeline (ingestao, clima, inferencia e preparacao) assim que o
+  # Airflow responde. PLUVIA_ATIVAR_DAGS=0 no .env desliga (por exemplo, para manter uma DAG pausada de proposito).
+  airflow-ativar:
+    image: apache/airflow:2.10.5-python3.11
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - |
+        if [ "$${PLUVIA_ATIVAR_DAGS}" = "0" ]; then echo "PLUVIA_ATIVAR_DAGS=0: DAGs mantidas como estao"; exit 0; fi
+        for dag in pluvia_ingestao pluvia_clima pluvia_inferencia pluvia_preparacao; do
+          for tentativa in $$(seq 1 60); do
+            curl -sf -u "$${AIRFLOW_ADMIN_USER}:$${AIRFLOW_ADMIN_PASSWORD}" "http://airflow-webserver:8080/api/v1/dags/$$dag" > /dev/null && break
+            sleep 5
+          done
+          curl -sf -u "$${AIRFLOW_ADMIN_USER}:$${AIRFLOW_ADMIN_PASSWORD}" -X PATCH -H "Content-Type: application/json" \
+            -d '{"is_paused": false}' "http://airflow-webserver:8080/api/v1/dags/$$dag?update_mask=is_paused" > /dev/null \
+            && echo "DAG $$dag ativada" || echo "nao foi possivel ativar $$dag"
+        done
+    environment:
+      AIRFLOW_ADMIN_USER: ${AIRFLOW_ADMIN_USER:-admin}
+      AIRFLOW_ADMIN_PASSWORD: ${AIRFLOW_ADMIN_PASSWORD:?defina no .env}
+      PLUVIA_ATIVAR_DAGS: ${PLUVIA_ATIVAR_DAGS:-1}
+    depends_on:
+      airflow-webserver:
+        condition: service_healthy
+      airflow-scheduler:
+        condition: service_healthy
+    restart: "no"
 
 volumes:
   pg_dados:

@@ -48,6 +48,7 @@ class BancoTeste:
     execucoes = []          # (cenario, modelo, ultima)
     fotos = {}              # sensor -> [(ts, caminho, classe, confianca)]
     ultima_geral = None     # (sensor, ts) ou None = calcula a partir dos registros
+    dados_campo = []        # (dia, sensor, bairro, nivel_sensor, nivel_modelo, nivel_foto, nivel_max_cm, prob, chuva, 3 marcas)
 
     def __init__(self):
         agora = datetime.now(timezone.utc)
@@ -69,6 +70,8 @@ class BancoTeste:
     def execute(self, sql, params=None):
         if "DISTINCT sensor_id" in sql:
             return Cursor([("A",), ("B",)])
+        if "FROM dados_campo_dia" in sql:
+            return Cursor(self.dados_campo)
         if "FROM sensores s JOIN unidades" in sql:
             return Cursor([("Afogados",)] if params[0] == "A" else [])
         if "FROM fotos_sensor" in sql:
@@ -193,7 +196,7 @@ class FuncoesPuras(unittest.TestCase):
 
 class DashboardTest(unittest.TestCase):
     def tearDown(self):
-        BancoTeste.previsoes, BancoTeste.execucoes, BancoTeste.fotos, BancoTeste.ultima_geral = [], [], {}, None
+        BancoTeste.previsoes, BancoTeste.execucoes, BancoTeste.fotos, BancoTeste.ultima_geral, BancoTeste.dados_campo = [], [], {}, None, []
 
     def test_filtro_sensor_maximo_e_sensor_parado(self):
         app = executar()
@@ -247,6 +250,31 @@ class DashboardTest(unittest.TestCase):
         BancoTeste.previsoes = [("Afogados", 0.02, 3, agora, "1")]
         app = executar()
         self.assertTrue(any("Cenário simulado (chuva_extrema)" in w.value for w in app.warning))
+
+    def test_validacao_cruzada_mostra_contagens_tabela_e_explicacoes(self):
+        hoje = date.today()
+        BancoTeste.dados_campo = [
+            (hoje, "sensor01", "Afogados", 3, 0, 0, 25.0, 0.0001, 4.0, True, False, True),      # subestimou + foto x sensor divergem
+            (hoje - timedelta(days=1), "sensor01", "Afogados", 0, 3, None, 2.0, 0.02, 30.0, False, True, None),
+            (hoje - timedelta(days=2), "sensor01", "Afogados", 1, 1, 1, 8.0, 0.001, 1.0, False, False, False),
+        ]
+        app = executar()
+        self.assertFalse(app.exception)
+        m = metricas_da_tela(app)
+        self.assertEqual((m["Dias de campo avaliados"], m["Modelo subestimou"], m["Alarme sem confirmação"], m["Foto e ultrassom divergem"]),
+                         ("3", "1", "1", "1"))
+        tabela = next(d.value for d in app.dataframe if "Divergências" in d.value.columns)
+        self.assertEqual(len(tabela), 3)
+        self.assertIn("modelo subestimou", tabela["Divergências"].iloc[0])
+        self.assertIn("foto × ultrassom divergem", tabela["Divergências"].iloc[0])
+        self.assertEqual(tabela["Divergências"].iloc[2], "—")
+        self.assertEqual(tabela["Nível da foto"].iloc[1], "—")                              # sem foto classificada no dia
+        self.assertTrue(any("O que cada divergência quer dizer (3)" in e.label for e in app.expander))
+
+    def test_validacao_cruzada_sem_dados_explica_de_onde_vem(self):
+        app = executar()
+        self.assertFalse(app.exception)
+        self.assertTrue(any("pluvia_preparacao" in i.value for i in app.info))
 
     def test_sem_previsao_para_a_data(self):
         app = executar()

@@ -7,14 +7,29 @@ import fusao
 
 
 class NivelAguaTest(unittest.TestCase):
-    def test_limiares_padrao_5_15_30(self):
-        self.assertEqual([fusao.nivel_agua(x) for x in (0, 4.9, 5, 14.9, 15, 29.9, 30, 80)], [0, 0, 1, 1, 2, 2, 3, 3])
+    def test_limites_padrao_25_50_75_por_cento_da_altura(self):
+        # altura 30 cm: 25% = 7,5 cm, 50% = 15 cm, 75% = 22,5 cm
+        self.assertEqual([fusao.nivel_agua(x, 30) for x in (0, 7.4, 7.5, 14.9, 15, 22.4, 22.5, 30)], [0, 0, 1, 1, 2, 2, 3, 3])
 
-    def test_sem_medida_nao_ha_nivel(self):
-        self.assertIsNone(fusao.nivel_agua(None))
+    def test_a_mesma_agua_vale_menos_num_ponto_mais_fundo(self):
+        self.assertEqual((fusao.nivel_agua(20, 30), fusao.nivel_agua(20, 100)), (2, 0))
 
-    def test_limiares_podem_ser_trocados(self):
-        self.assertEqual(fusao.nivel_agua(10, limiares=(2, 4, 8)), 3)
+    def test_sem_medida_ou_sem_altura_valida_nao_ha_nivel(self):
+        self.assertIsNone(fusao.nivel_agua(None, 30))
+        self.assertIsNone(fusao.nivel_agua(10, 0))
+        self.assertIsNone(fusao.nivel_agua(10, None))
+
+    def test_limites_podem_ser_trocados(self):
+        self.assertEqual(fusao.nivel_agua(10, 100, limites_pct=(2, 4, 8)), 3)
+
+    def test_mesma_regra_do_painel_e_do_alerta_de_email(self):
+        # applications/dashboard/app.py: nivel_risco(nivel_cm, altura, (25, 50, 75)); embarcado/alerta_email.py: idem
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "embarcado"))
+        import alerta_email
+        for altura in (30.0, 100.0):
+            for nivel_cm in (0, 3, 7.5, 12, 15, 20, 22.5, 29, 60, 100):
+                esperado = alerta_email.nivel_risco(altura - nivel_cm, altura)[0]
+                self.assertEqual(fusao.nivel_agua(nivel_cm, altura), esperado, (nivel_cm, altura))
 
 
 class NivelFotoTest(unittest.TestCase):

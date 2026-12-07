@@ -1,5 +1,7 @@
 ﻿# Integração dos embarcados
 
+> O pipeline completo (sensor, Airflow, modelo, API e dashboard) está descrito em [`docs/pipeline.md`](docs/pipeline.md). Este documento detalha o contrato do lado embarcado.
+
 O ESP32-CAM lê o ultrassom e envia dados ao Mosquitto. O coletor assina os tópicos, valida as mensagens e grava as leituras no PostgreSQL; os JPEGs são salvos no volume compartilhado com o dashboard e registrados em `fotos_sensor`. Cada leitura recebe o bairro (`unidade_id`) e o `nivel_agua_cm` a partir da tabela `sensores`. A API e o ML ainda têm fluxo próprio: o sensor não é feature do modelo histórico, e `src/alerta.py` ainda espera um CSV que o coletor atual não produz. A integração automática (DAG do Airflow e fusão na API) é a próxima etapa.
 
 ## Execução com Docker

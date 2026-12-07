@@ -13,6 +13,7 @@ import psycopg2
 from airflow import DAG
 from airflow.operators.python import PythonOperator
 
+import alertas_dag
 import ingestao
 
 API_URL = os.environ.get("PLUVIA_API_URL", "http://api:8000")
@@ -44,7 +45,7 @@ with DAG(
     schedule=timedelta(minutes=15),
     catchup=False,
     max_active_runs=1,
-    default_args={"retries": 3, "retry_delay": timedelta(minutes=1), "retry_exponential_backoff": True},
+    default_args={"retries": 3, "retry_delay": timedelta(minutes=1), "retry_exponential_backoff": True, "on_failure_callback": alertas_dag.notificar_falha},
     tags=["pluvia", "ingestao"],
 ) as dag:
     fotos = PythonOperator(task_id="classificar_fotos", python_callable=classificar_fotos,

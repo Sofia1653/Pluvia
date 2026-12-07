@@ -225,6 +225,20 @@ def test_risco_hoje_funde_modelo_sensor_e_foto(cenario_de_teste):
     assert d["nivel_final"] == 2 and d["origens_final"] == ["sensor", "foto"]
 
 
+def test_altura_cadastrada_do_sensor_muda_o_nivel(cenario_de_teste):
+    d = _risco_hoje().json()
+
+    assert d["altura_cm"] == 30 and d["nivel_agua_pct"] == 66.7 and d["nivel_sensor"] == 2      # 20 cm de 30 cm
+
+    with psycopg.connect(api_main.DB_URL) as con:
+        con.execute("UPDATE sensores SET altura_montagem_cm = 100 WHERE sensor_id = %s", (SENSOR_TESTE,))
+
+    d = _risco_hoje().json()
+
+    assert d["altura_cm"] == 100 and d["nivel_agua_pct"] == 20.0 and d["nivel_sensor"] == 0     # 20 cm de 100 cm
+    assert d["nivel_final"] == 2 and d["origens_final"] == ["foto"]
+
+
 def test_leitura_antiga_de_hoje_nao_conta_mas_aparece(cenario_de_teste):
     with psycopg.connect(api_main.DB_URL) as con:
         con.execute("UPDATE leituras_sensor SET ts_utc = now() - interval '2 hours' WHERE sensor_id = %s", (SENSOR_TESTE,))

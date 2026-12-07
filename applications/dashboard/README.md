@@ -84,7 +84,7 @@ O Airflow precisa aceitar login por senha na API REST (`AIRFLOW__API__AUTH_BACKE
 **Status integrado** (aba do ponto) = o maior entre o nível do sensor (limites da barra lateral), o da foto classificada pela DAG e o do modelo do bairro, usando `src/fusao.py`, a mesma função que a API usa:
 - Foto: lixo = Atenção (1), água acumulada = Alerta (2); só vale com confiança de 60% ou mais e foto de até 15 min.
 - Modelo: o do bairro do sensor, na previsão de hoje da DAG `pluvia_inferencia` (cenário escolhido na aba de risco).
-- A API calcula o próprio nível final com limiares em cm definidos no servidor (`PLUVIA_LIMIARES_AGUA_CM`, padrão 5, 15 e 30 cm). Os dois conjuntos de limites ainda são independentes e provisórios; a tela mostra o da API como legenda.
+- A API aplica a mesma regra (limites em % da altura de montagem, 25/50/75 por padrão em `PLUVIA_LIMITES_AGUA_PCT`; altura do sensor cadastrada em `sensores` ou `PLUVIA_ALTURA_CM`) e o mesmo vale para o alerta por e-mail do coletor. Só os limites ajustados na barra lateral são locais ao painel; os limites padrão são provisórios, a calibrar com o sensor instalado.
 
 O **Status do ponto** original (sensor + análise local da imagem) continua como era.
 

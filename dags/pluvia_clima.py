@@ -13,6 +13,7 @@ import psycopg2
 from airflow import DAG
 from airflow.operators.python import PythonOperator
 
+import alertas_dag
 import clima
 
 
@@ -41,7 +42,7 @@ with DAG(
     schedule="5 * * * *",
     catchup=False,
     max_active_runs=1,
-    default_args={"retries": 3, "retry_delay": timedelta(minutes=2), "retry_exponential_backoff": True},
+    default_args={"retries": 3, "retry_delay": timedelta(minutes=2), "retry_exponential_backoff": True, "on_failure_callback": alertas_dag.notificar_falha},
     tags=["pluvia", "clima"],
 ) as dag:
     PythonOperator(task_id="atualizar_chuva", python_callable=atualizar_chuva, execution_timeout=timedelta(minutes=5))

@@ -94,6 +94,8 @@ class RiscoResponse(BaseModel):
     fonte_modelo: Literal["previsoes", "historico"]
     previsao_gerada_em: Optional[datetime]
     nivel_agua_cm: Optional[float]
+    altura_cm: Optional[float] = Field(None, description="altura de montagem usada para converter o nivel em percentual")
+    nivel_agua_pct: Optional[float] = Field(None, description="nivel da agua como % da altura de montagem")
     sensor_status: Literal["ok", "desatualizado", "sem_leitura"]
     medido_em: Optional[datetime]
     foto_classe: Optional[str]
@@ -208,11 +210,13 @@ def buscar_previsao(bairro, data, cenario):
 
 
 def buscar_leitura(bairro, data):
-    """Ultima leitura de nivel do dia (dia local) nos sensores do bairro: (nivel_agua_cm, ts_utc) ou None."""
+    """Ultima leitura de nivel do dia (dia local) nos sensores do bairro: (nivel_agua_cm, ts_utc, altura_cm) ou None.
+    A altura e a do sensor em `sensores` ou, se vazia, PLUVIA_ALTURA_CM."""
     sql = """
-        SELECT l.nivel_agua_cm, l.ts_utc
+        SELECT l.nivel_agua_cm, l.ts_utc, COALESCE(s.altura_montagem_cm, %s::real)
         FROM leituras_sensor l
         JOIN unidades u ON l.unidade_id = u.unidade_id
+        LEFT JOIN sensores s ON s.sensor_id = l.sensor_id
         WHERE LOWER(u.nome_exibicao) = LOWER(%s)
         AND (l.ts_utc AT TIME ZONE 'America/Recife')::date = %s
         AND l.nivel_agua_cm IS NOT NULL
@@ -221,7 +225,7 @@ def buscar_leitura(bairro, data):
     """
 
     with psycopg.connect(DB_URL, connect_timeout=3) as conexao:
-        return conexao.execute(sql, (bairro, data)).fetchone()
+        return conexao.execute(sql, (fusao.ALTURA_PADRAO_CM, bairro, data)).fetchone()
 
 
 def buscar_foto(bairro, data):
@@ -487,13 +491,13 @@ def risco(requisicao: RiscoRequest):
         leitura = buscar_leitura(requisicao.bairro, requisicao.data)
         foto = buscar_foto(requisicao.bairro, requisicao.data)
 
-        nivel_agua, medido_em = leitura if leitura else (None, None)
+        nivel_agua, medido_em, altura = leitura if leitura else (None, None, None)
         sensor_status = "sem_leitura"
         nivel_sensor = None
 
         if leitura:
             if _recente(medido_em, agora, hoje, requisicao.data, fusao.IDADE_MAX_LEITURA_S):
-                sensor_status, nivel_sensor = "ok", fusao.nivel_agua(nivel_agua)
+                sensor_status, nivel_sensor = "ok", fusao.nivel_agua(nivel_agua, altura)
             else:
                 sensor_status = "desatualizado"
 
@@ -519,6 +523,8 @@ def risco(requisicao: RiscoRequest):
             fonte_modelo=fonte,
             previsao_gerada_em=gerada_em,
             nivel_agua_cm=nivel_agua,
+            altura_cm=altura,
+            nivel_agua_pct=None if nivel_agua is None or not altura else round(100 * nivel_agua / altura, 1),
             sensor_status=sensor_status,
             medido_em=medido_em,
             foto_classe=classe,

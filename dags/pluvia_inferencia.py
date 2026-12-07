@@ -18,6 +18,7 @@ from airflow.models.param import Param
 from airflow.operators.python import PythonOperator
 
 import cenarios
+import alertas_dag
 import clima
 import features_hoje
 import inferencia
@@ -63,7 +64,7 @@ with DAG(
     max_active_runs=1,
     params={"cenario": Param("real", enum=cenarios.nomes(), description="real, ou cenario de chuva para a demonstracao"),
             "modelo": Param("B", enum=["A", "B"], description="B: acumulados de chuva; A: inclui a chuva do dia")},
-    default_args={"retries": 3, "retry_delay": timedelta(minutes=2), "retry_exponential_backoff": True},
+    default_args={"retries": 3, "retry_delay": timedelta(minutes=2), "retry_exponential_backoff": True, "on_failure_callback": alertas_dag.notificar_falha},
     tags=["pluvia", "inferencia"],
 ) as dag:
     p = PythonOperator(task_id="preparar_features", python_callable=preparar_features)

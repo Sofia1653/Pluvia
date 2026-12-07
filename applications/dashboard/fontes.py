@@ -285,6 +285,18 @@ def fotos_do_sensor(conn, sensor, limite=1):
     return [{"timestamp": t, "caminho": c, "classe": cl, "confianca": cf} for t, c, cl, cf in linhas]
 
 
+def dados_campo(conn, dias=14):
+    """Dados de campo por sensor e dia (tabela dados_campo_dia, DAG pluvia_preparacao) dos ultimos `dias` dias, do mais recente ao mais antigo."""
+    linhas = conn.execute(
+        "SELECT d.dia, d.sensor_id, u.nome_exibicao, d.nivel_sensor_max, d.nivel_modelo_max, d.nivel_foto_max, d.nivel_max_cm, "
+        "d.prob_modelo_max, d.chuva_dia_mm, d.modelo_subestimou, d.alarme_sem_confirmacao, d.foto_sensor_divergem "
+        "FROM dados_campo_dia d LEFT JOIN unidades u ON u.unidade_id = d.unidade_id "
+        "WHERE d.dia >= (now() AT TIME ZONE 'America/Recife')::date - make_interval(days => %s) "
+        "ORDER BY d.dia DESC, d.sensor_id", (dias,)).fetchall()
+    return pd.DataFrame(linhas, columns=["dia", "sensor_id", "bairro", "nivel_sensor", "nivel_modelo", "nivel_foto", "nivel_max_cm",
+                                         "prob_modelo", "chuva_dia_mm", "modelo_subestimou", "alarme_sem_confirmacao", "foto_sensor_divergem"])
+
+
 def ultima_leitura_geral(conn):
     """(sensor_id, ts_utc) da leitura mais recente de qualquer sensor, ou None."""
     return conn.execute("SELECT sensor_id, ts_utc FROM leituras_sensor ORDER BY ts_utc DESC, leitura_id DESC LIMIT 1").fetchone()

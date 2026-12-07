@@ -4,7 +4,9 @@ O modelo estima a propensao a alagar (chuva, mare, historico, bairro); o sensor 
 mostra o ponto. Nao ha historico do sensor para virar variavel do modelo, entao a combinacao e uma regra: vale o MAIOR
 dos niveis disponiveis, e a resposta diz qual fonte determinou o resultado.
 
-Limiares, idades maximas e confianca minima da foto sao PROVISORIOS: calibrar com a instalacao real do sensor.
+O nivel do sensor e a fracao da altura de montagem ocupada pela agua (25%, 50% e 75% = Atencao, Alerta e Critico), a mesma
+regra do painel do dashboard e do alerta por e-mail do coletor. Limites, idades maximas e confianca minima da foto sao
+PROVISORIOS: calibrar com a instalacao real do sensor.
 So biblioteca padrao: roda na API e no Airflow.
 """
 import os
@@ -14,8 +16,9 @@ def _numeros(nome, padrao):
     return tuple(float(x) for x in os.environ.get(nome, padrao).split(","))
 
 
-# nivel da agua (cm acima do fundo) que dispara os niveis 1, 2 e 3
-LIMIARES_AGUA_CM = _numeros("PLUVIA_LIMIARES_AGUA_CM", "5,15,30")
+# fracao da altura de montagem (%) ocupada pela agua que dispara os niveis 1, 2 e 3
+LIMITES_AGUA_PCT = _numeros("PLUVIA_LIMITES_AGUA_PCT", "25,50,75")
+ALTURA_PADRAO_CM = float(os.environ.get("PLUVIA_ALTURA_CM", "30"))      # sensor sem altura propria em `sensores`
 IDADE_MAX_LEITURA_S = int(os.environ.get("PLUVIA_IDADE_MAX_LEITURA_S", "600"))   # leitura mais velha: sensor offline
 IDADE_MAX_FOTO_S = int(os.environ.get("PLUVIA_IDADE_MAX_FOTO_S", "900"))
 # o classificador e zero-shot com 4 classes (acaso = 0,25): foto pouco confiante nao aciona alerta
@@ -25,11 +28,12 @@ NIVEL_POR_CLASSE = {"normal": 0, "fora": 0, "lixo": 1, "agua": 2}
 PRIORIDADE = ("sensor", "foto", "modelo")
 
 
-def nivel_agua(nivel_agua_cm, limiares=LIMIARES_AGUA_CM):
-    """Nivel 0-3 pela altura da agua; None se nao ha medida."""
-    if nivel_agua_cm is None:
+def nivel_agua(nivel_agua_cm, altura_cm=ALTURA_PADRAO_CM, limites_pct=LIMITES_AGUA_PCT):
+    """Nivel 0-3 pela fracao da altura ocupada pela agua; None se nao ha medida ou altura valida."""
+    if nivel_agua_cm is None or not altura_cm or altura_cm <= 0:
         return None
-    return sum(nivel_agua_cm >= l for l in limiares)
+    pct = 100 * nivel_agua_cm / altura_cm
+    return sum(pct >= l for l in limites_pct)
 
 
 def nivel_foto(classe, confianca, confianca_min=CONFIANCA_MIN_FOTO):
