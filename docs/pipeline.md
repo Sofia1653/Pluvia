@@ -104,6 +104,7 @@ existir, e **ativa as DAGs** do pipeline. O que continua manual:
 | `PLUVIA_ATIVAR_DAGS` | `0` impede o Compose de ativar as DAGs | 1 |
 | `ALERTA_EMAIL_USUARIO`, `_SENHA`, `_DESTINO` | e-mail de alerta (nível e falha de DAG) | vazio (desligado) |
 | `POSTGRES_PORTA` | porta do Postgres no seu computador | 5432 |
+| `MLFLOW_PORTA` | porta do MLflow no seu computador (no macOS o AirPlay ocupa a 5000) | 5000 |
 
 Para regenerar o retrato depois de rodar os notebooks de novo: `sh data/gerar_retrato_mlflow.sh`. Para refazer tudo do zero: `docker compose down -v`.
 

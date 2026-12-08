@@ -123,6 +123,25 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+  # Ponte MQTT -> modelo: recebe recortes do CSV em pluvia/modelo/entrada, chama POST /previsao/lote e responde em
+  # pluvia/modelo/saida. Envio: python embarcado/csv_mqtt_modelo.py enviar (ver INTEGRACAO.md).
+  ponte-modelo:
+    profiles: ["modelo-mqtt"]
+    build:
+      context: .
+      dockerfile: embarcado/Dockerfile
+    command: ["python", "embarcado/csv_mqtt_modelo.py", "ponte"]
+    environment:
+      PLUVIA_BROKER: ${PLUVIA_BROKER:-mosquitto}
+      PLUVIA_BROKER_PORTA: ${PLUVIA_BROKER_PORTA:-1883}
+      PLUVIA_API_URL: http://api:8000
+    depends_on:
+      mosquitto:
+        condition: service_healthy
+      api:
+        condition: service_started
+    restart: unless-stopped
+
   # Primeira subida: restaura o retrato do MLflow (experimentos, runs, metricas e o registro dos modelos), gerado pelos notebooks
   # 01 e 02 com semente fixa. Se o volume ja tem dados (mlflow.db), nao faz nada. Para refazer do zero: docker compose down -v.
   mlflow-init:
@@ -153,7 +172,7 @@ services:
       --artifacts-destination /mlflow/artefatos
       --serve-artifacts
     ports:
-      - "5000:5000"
+      - "${MLFLOW_PORTA:-5000}:5000"   # porta no seu computador; no macOS a 5000 costuma ser do AirPlay
     volumes:
       - mlflow_dados:/mlflow
     healthcheck:
