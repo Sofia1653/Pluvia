@@ -80,6 +80,13 @@ class AtualizarDadosCampoTest(unittest.TestCase):
         params = conn.execucoes[0][1]
         self.assertEqual((params["inicio"], params["fim"]), (date(2026, 12, 5), HOJE))
 
+    def test_chuva_de_30_dias_do_dia_mais_antigo_da_janela_vem_completa(self):
+        conn = Conexao([linha_base(dia=HOJE - timedelta(days=6))])
+        campo.atualizar_dados_campo(conn, dias=7, hoje=HOJE)
+        desde = next(p["desde"] for sql, p in conn.execucoes if "observacoes_chuva" in sql)
+        primeira_hora_necessaria = min(chuva._horas_do_dia(HOJE - timedelta(days=6 + 30)))
+        self.assertLessEqual(desde, primeira_hora_necessaria)
+
     def test_sem_fotos_classificadas_nao_ha_nivel_de_foto(self):
         conn = Conexao([linha_base(fotos=0, nivel_foto=0)])                          # a consulta devolve 0 quando so ha fotos sem classe
         campo.atualizar_dados_campo(conn, hoje=HOJE)
