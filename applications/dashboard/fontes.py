@@ -15,7 +15,7 @@ import requests
 
 TIMEOUT_S = 3
 TTL_ERRO_S = 10                                       # quanto tempo lembrar que um servico falhou
-DAGS = ("pluvia_clima", "pluvia_ingestao", "pluvia_inferencia")
+DAGS = ("pluvia_clima", "pluvia_ingestao", "pluvia_inferencia", "pluvia_preparacao")
 
 
 class FonteIndisponivel(RuntimeError):

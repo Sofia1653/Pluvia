@@ -21,6 +21,11 @@ class APIIndisponivel(RuntimeError):
     """A API nao respondeu (ou o classificador esta fora): a tarefa deve falhar e ser tentada de novo."""
 
 
+class ErroNaClassificacao(APIIndisponivel):
+    """A API respondeu 500 para esta foto: pode ser a foto ou o classificador. A foto e pulada (fica sem classe e volta
+    na proxima execucao) para nao travar a fila; se TODAS as fotos da vez derem erro, a tarefa falha."""
+
+
 def _caminho_seguro(base, relativo):
     """Resolve o caminho gravado no banco dentro de `base`; devolve None se tentar sair dela."""
     base = Path(base).resolve()
@@ -39,6 +44,8 @@ def classificar_via_api(conteudo, api_url, timeout=60, sessao=requests):
         return r.json()
     if r.status_code in (400, 413, 415):
         return CLASSE_INVALIDA
+    if r.status_code == 500:
+        raise ErroNaClassificacao(f"API respondeu 500: {r.text[:200]}")
     raise APIIndisponivel(f"API respondeu {r.status_code}: {r.text[:200]}")
 
 
@@ -46,20 +53,28 @@ def classificar_fotos(conn, base_dir, api_url, limite=200, classificar=classific
     """Classifica as fotos sem classe, da mais antiga para a mais nova, e grava classe e confianca.
 
     Cada foto e confirmada (commit) assim que classificada: se a API cair no meio, o que ja foi feito fica salvo e a
-    proxima execucao continua dali. Devolve {"classificadas", "ausentes", "invalidas"}.
+    proxima execucao continua dali. Uma foto que da erro 500 ou que nao pode ser lida e pulada (continua sem classe),
+    para nao travar as seguintes; se todas as fotos da vez falharem assim, levanta APIIndisponivel.
+    Devolve {"classificadas", "ausentes", "invalidas", "com_erro"}.
     """
     with conn.cursor() as cur:
         cur.execute("SELECT foto_id, caminho FROM fotos_sensor WHERE classe IS NULL ORDER BY ts_utc, foto_id LIMIT %s",
                     (limite,))
         pendentes = cur.fetchall()
-    resumo = {"classificadas": 0, "ausentes": 0, "invalidas": 0}
+    resumo = {"classificadas": 0, "ausentes": 0, "invalidas": 0, "com_erro": 0}
+    ultimo_erro = None
     for foto_id, caminho in pendentes:
         arquivo = _caminho_seguro(base_dir, caminho)
         if arquivo is None or not arquivo.is_file():
             classe, confianca = CLASSE_ARQUIVO_AUSENTE, None
             resumo["ausentes"] += 1
         else:
-            resultado = classificar(arquivo.read_bytes(), api_url)
+            try:
+                resultado = classificar(arquivo.read_bytes(), api_url)
+            except (ErroNaClassificacao, OSError) as erro:
+                resumo["com_erro"] += 1
+                ultimo_erro = erro
+                continue
             if resultado == CLASSE_INVALIDA:
                 classe, confianca = CLASSE_INVALIDA, None
                 resumo["invalidas"] += 1
@@ -70,6 +85,8 @@ def classificar_fotos(conn, base_dir, api_url, limite=200, classificar=classific
             cur.execute("UPDATE fotos_sensor SET classe = %s, confianca = %s WHERE foto_id = %s AND classe IS NULL",
                         (classe, confianca, foto_id))
         conn.commit()
+    if pendentes and resumo["com_erro"] == len(pendentes):
+        raise APIIndisponivel(f"nenhuma das {len(pendentes)} foto(s) pode ser classificada: {ultimo_erro}")
     return resumo
 
 

@@ -59,7 +59,7 @@ class ClassificarFotosTest(unittest.TestCase):
         conn = Conexao([(1, "imagens/sensor01/a.jpg"), (2, "imagens/sensor01/b.jpg")])
         r = ingestao.classificar_fotos(conn, self.base, "http://api",
                                        classificar=lambda c, u: {"classe": "lixo", "confianca": 0.9})
-        self.assertEqual(r, {"classificadas": 2, "ausentes": 0, "invalidas": 0})
+        self.assertEqual(r, {"classificadas": 2, "ausentes": 0, "invalidas": 0, "com_erro": 0})
         self.assertEqual(conn.updates(), [("lixo", 0.9, 1), ("lixo", 0.9, 2)])
         self.assertEqual(conn.commits, 2)
 
@@ -98,6 +98,31 @@ class ClassificarFotosTest(unittest.TestCase):
             ingestao.classificar_fotos(conn, self.base, "http://api", classificar=classificar)
         self.assertEqual(conn.updates(), [("agua", 0.8, 1)])
         self.assertEqual(conn.commits, 1)
+
+
+    def test_foto_com_erro_500_e_pulada_sem_travar_as_seguintes(self):
+        conn = Conexao([(1, "imagens/sensor01/a.jpg"), (2, "imagens/sensor01/b.jpg")])
+        respostas = iter([ingestao.ErroNaClassificacao("500"), {"classe": "lixo", "confianca": 0.7}])
+
+        def classificar(c, u):
+            r = next(respostas)
+            if isinstance(r, Exception):
+                raise r
+            return r
+
+        r = ingestao.classificar_fotos(conn, self.base, "http://api", classificar=classificar)
+        self.assertEqual((r["classificadas"], r["com_erro"]), (1, 1))
+        self.assertEqual(conn.updates(), [("lixo", 0.7, 2)])          # a foto 1 continua sem classe e volta na proxima vez
+
+    def test_todas_as_fotos_com_erro_fazem_a_tarefa_falhar(self):
+        conn = Conexao([(1, "imagens/sensor01/a.jpg"), (2, "imagens/sensor01/b.jpg")])
+
+        def classificar(c, u):
+            raise ingestao.ErroNaClassificacao("500")
+
+        with self.assertRaises(ingestao.APIIndisponivel):
+            ingestao.classificar_fotos(conn, self.base, "http://api", classificar=classificar)
+        self.assertEqual(conn.updates(), [])
 
 
 class ClassificarViaApiTest(unittest.TestCase):
