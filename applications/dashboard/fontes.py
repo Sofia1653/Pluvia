@@ -76,10 +76,14 @@ def _api():
 
 
 @com_cache(5)
-def risco_do_ponto(bairro, data, cenario="real"):
-    """POST /risco: modelo, sensor e foto fundidos para o bairro e a data. None se nao ha previsao (404)."""
+def risco_do_ponto(bairro, data, cenario="real", cenario_modelo=None):
+    """POST /risco: modelo, sensor e foto fundidos para o bairro e a data. None se nao ha previsao (404).
+    `cenario_modelo` (A ou B) fixa o modelo; sem ele a API usa a previsao mais recente de qualquer modelo."""
     url = f"{_api()}/risco"
-    r = _requisicao("POST", url, json={"bairro": bairro, "data": data.isoformat(), "cenario": cenario})
+    corpo = {"bairro": bairro, "data": data.isoformat(), "cenario": cenario}
+    if cenario_modelo is not None:
+        corpo["cenario_modelo"] = cenario_modelo
+    r = _requisicao("POST", url, json=corpo)
     if r.status_code == 404:
         return None
     if r.status_code != 200:

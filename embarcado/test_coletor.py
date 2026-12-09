@@ -75,6 +75,25 @@ class ColetorTest(unittest.TestCase):
             self.assertIs(sql, coletor.SQL_LEITURA)
             self.assertEqual(params, {'sensor': 'PLUVIA_01', 'distancia': 12.5, 'altura': 30.0})
 
+    def test_alerta_usa_a_altura_cadastrada_e_le_o_banco_no_maximo_a_cada_ttl(self):
+        coletor._alturas.update(por_id={}, por_alias={}, lido_em=None)
+        with patch.object(coletor.psycopg, 'connect') as conectar:
+            conectar.return_value.__enter__.return_value.execute.return_value.fetchall.return_value = [
+                ('sensor01', 'sensor01', 50.0), ('PLUVIA_01', None, 40.0)]
+            self.assertEqual(coletor.altura_do_sensor('sensor01', agora=0), 50.0)
+            self.assertEqual(coletor.altura_do_sensor('PLUVIA_01', agora=10), 40.0)
+            self.assertIsNone(coletor.altura_do_sensor('demo', agora=20))
+            self.assertEqual(conectar.call_count, 1)                                  # dentro do TTL: so a primeira leitura
+            conectar.side_effect = coletor.psycopg.OperationalError('fora')
+            self.assertEqual(coletor.altura_do_sensor('sensor01', agora=coletor.ALTURAS_TTL_S + 1), 50.0)   # banco fora: a ultima lida
+
+    def test_alerta_ligado_recebe_a_altura_do_sensor(self):
+        alerta = MagicMock(ativo=True)
+        with patch.object(coletor, 'ALERTA', alerta), patch.object(coletor, 'altura_do_sensor', return_value=50.0), \
+                patch.object(coletor.psycopg, 'connect'):
+            coletor.on_message(None, None, SimpleNamespace(topic='pluvia/sensor01/leituras', payload=b'{"sensor_id":"sensor01","distancia_cm":20}'))
+        alerta.processar.assert_called_once_with('sensor01', 20, 50.0)
+
     def test_foto_e_registrada_com_caminho_relativo_a_data(self):
         with tempfile.TemporaryDirectory() as raiz, patch.object(coletor.psycopg, 'connect') as conectar:
             imagens = Path(raiz) / 'imagens'

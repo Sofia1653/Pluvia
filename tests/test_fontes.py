@@ -84,6 +84,12 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(r, {"nivel_final": 2})
         self.assertEqual(chamadas[0][2]["json"], {"bairro": "Afogados", "data": "2026-12-03", "cenario": "chuva_forte"})
 
+    def test_risco_envia_o_modelo_so_quando_pedido(self):
+        patcher, chamadas = rede(**{"/risco": resposta(200, {"nivel_final": 0})})
+        with patcher:
+            fontes.risco_do_ponto("Afogados", date(2026, 12, 3), "real", "B")
+        self.assertEqual(chamadas[0][2]["json"]["cenario_modelo"], "B")
+
     def test_sem_previsao_devolve_none_e_erro_do_servidor_levanta(self):
         with rede(**{"/risco": resposta(404, {"detail": "x"})})[0]:
             self.assertIsNone(fontes.risco_do_ponto("A", date(2035, 1, 1)))

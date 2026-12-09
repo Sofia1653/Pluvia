@@ -78,6 +78,10 @@ class RiscoRequest(BaseModel):
         "real", min_length=1, max_length=40, pattern=r"^[a-z_]+$",
         description="real, ou o cenario de chuva da demonstracao usado pela DAG (ex.: chuva_forte)"
     )
+    cenario_modelo: Optional[Literal["A", "B"]] = Field(
+        None,
+        description="A ou B: usa so a previsao desse modelo. Vazio: a previsao mais recente de qualquer modelo"
+    )
 
 
 class RiscoResponse(BaseModel):
@@ -196,17 +200,20 @@ def buscar_dados_bairro(bairro, data):
     return pd.DataFrame(linhas)
 
 
-def buscar_previsao(bairro, data, cenario):
-    """Previsao mais recente gravada pela DAG pluvia_inferencia para o bairro, a data e o cenario."""
+def buscar_previsao(bairro, data, cenario, modelo_nome=None):
+    """Previsao mais recente gravada pela DAG pluvia_inferencia para o bairro, a data e o cenario.
+    Com `modelo_nome`, so a desse modelo: sem ele, um disparo manual do modelo A trocaria o modelo mostrado ate a
+    proxima execucao agendada (modelo B)."""
     sql = """
         SELECT p.probabilidade, p.nivel_risco, p.modelo_nome, p.modelo_versao, p.gerada_em
         FROM previsoes p JOIN unidades u ON u.unidade_id = p.unidade_id
         WHERE LOWER(u.nome_exibicao) = LOWER(%s) AND p.data_alvo = %s AND p.cenario = %s
+        AND (%s::text IS NULL OR p.modelo_nome = %s)
         ORDER BY p.gerada_em DESC LIMIT 1
     """
 
     with psycopg.connect(DB_URL, connect_timeout=3) as conexao:
-        return conexao.execute(sql, (bairro, data, cenario)).fetchone()
+        return conexao.execute(sql, (bairro, data, cenario, modelo_nome, modelo_nome)).fetchone()
 
 
 def buscar_leitura(bairro, data):
@@ -457,7 +464,9 @@ def risco(requisicao: RiscoRequest):
         agora = datetime.now(timezone.utc)
         hoje = agora.astimezone(UTC_RECIFE).date()
 
-        previsao = buscar_previsao(requisicao.bairro, requisicao.data, requisicao.cenario)
+        # sem cenario_modelo vale o modelo padrao (PLUVIA_MODEL_NAME) no historico e qualquer modelo em previsoes
+        modelo_pedido = None if requisicao.cenario_modelo is None else MODELOS_POR_CENARIO[requisicao.cenario_modelo]
+        previsao = buscar_previsao(requisicao.bairro, requisicao.data, requisicao.cenario, modelo_pedido)
 
         if previsao:
             probabilidade, nivel_modelo, modelo_nome, versao, gerada_em = previsao
@@ -474,18 +483,19 @@ def risco(requisicao: RiscoRequest):
             )
         else:
             df = buscar_dados_bairro(requisicao.bairro, requisicao.data)
+            nome_historico = modelo_pedido or MODEL_NAME
 
             versao_modelo = client.get_model_version_by_alias(
-                MODEL_NAME, MODEL_ALIAS
+                nome_historico, MODEL_ALIAS
             )
 
             modelo = carregar_modelo(
-                MODEL_NAME, versao_modelo.version
+                nome_historico, versao_modelo.version
             )
 
             probabilidade = float(modelo.prever(df)[0])
             nivel_modelo = int(modelo.nivel(df)[0])
-            modelo_nome, versao, gerada_em = MODEL_NAME, versao_modelo.version, None
+            modelo_nome, versao, gerada_em = nome_historico, versao_modelo.version, None
             fonte = "historico"
 
         leitura = buscar_leitura(requisicao.bairro, requisicao.data)

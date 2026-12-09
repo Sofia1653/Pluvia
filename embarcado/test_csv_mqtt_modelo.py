@@ -82,6 +82,13 @@ class ProcessarLoteTest(unittest.TestCase):
         self.assertIn("erro", resposta)
 
 
+class PonteTest(unittest.TestCase):
+    def test_ponte_usa_id_fixo_e_sessao_persistente(self):
+        cliente = m.criar_cliente_ponte()
+        self.assertEqual(cliente._client_id, m.ID_PONTE.encode())
+        self.assertFalse(cliente._clean_session)
+
+
 class ResumoTest(unittest.TestCase):
     def test_conta_acertos_e_ignora_sem_rotulo(self):
         r = m.resumo([(2, 1), (0, 1), (1, 0), (0, 0), (3, None)])

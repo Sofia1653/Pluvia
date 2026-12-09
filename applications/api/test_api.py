@@ -263,6 +263,27 @@ def test_foto_pouco_confiante_ou_antiga_nao_conta(cenario_de_teste):
     assert _risco_hoje().json()["nivel_foto"] is None
 
 
+def test_risco_usa_o_modelo_pedido(cenario_de_teste):
+    """Um disparo manual do modelo A (mais recente) nao troca o modelo de quem pede o B."""
+    with psycopg.connect(api_main.DB_URL) as con:
+        unidade = con.execute("SELECT unidade_id FROM unidades WHERE nome_exibicao = %s", (BAIRRO_TESTE,)).fetchone()[0]
+        con.execute("""INSERT INTO previsoes (unidade_id, gerada_em, data_alvo, rotulo, probabilidade, nivel_risco, modelo_versao,
+                                              cenario, modelo_nome, run_id)
+                       VALUES (%s, now() + interval '1 second', %s, 'estrito', 0.5, 3, '1', %s, 'risco_alagamento', 'teste_api')""",
+                    (unidade, _hoje(), CENARIO_TESTE))
+
+    assert _risco_hoje().json()["modelo"] == "risco_alagamento"                       # sem pedido: a mais recente
+    b = _risco_hoje(cenario_modelo="B").json()
+    assert (b["modelo"], b["nivel_modelo"]) == ("risco_alagamento_cenario_B", 1)
+    assert _risco_hoje(cenario_modelo="A").json()["nivel_modelo"] == 3
+    assert _risco_hoje(cenario_modelo="Z").status_code == 422
+
+
+def test_risco_historico_com_o_modelo_pedido():
+    d = client.post("/risco", json={"bairro": "Aflitos", "data": "2014-04-22", "cenario_modelo": "B"}).json()
+
+    assert d["fonte_modelo"] == "historico" and d["modelo"] == "risco_alagamento_cenario_B"
+
 def test_risco_sem_previsao_do_cenario_ou_de_hoje():
     sem_cenario = client.post("/risco", json={"bairro": BAIRRO_TESTE, "data": _hoje().isoformat(), "cenario": "inexistente"})
     futuro = client.post("/risco", json={"bairro": BAIRRO_TESTE, "data": "2035-01-01"})
