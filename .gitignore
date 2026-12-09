@@ -60,3 +60,6 @@ embarcado/dados/
 esp32-esp8266/compile_commands.json
 
 .pio/
+
+# fotos que o coletor salva da camera (dados de execucao)
+data/imagens/
