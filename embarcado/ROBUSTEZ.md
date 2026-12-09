@@ -2,7 +2,7 @@
 
 ## Comportamento atual
 
-Mensagens inválidas são rejeitadas sem parar o coletor. Após falha de conexão ou execução no PostgreSQL, a leitura é perdida, o erro é registrado e a próxima mensagem tenta novamente. O cliente MQTT tenta reconectar e volta a assinar após conexão bem-sucedida. As leituras publicadas durante uma interrupção podem ser perdidas: o firmware publica em QoS 0, não mantém fila local e não possui timestamp próprio. A imagem é gravada em disco, não em `fotos_sensor`.
+Mensagens inválidas são rejeitadas sem parar o coletor. Após falha de conexão ou execução no PostgreSQL, a leitura é perdida, o erro é registrado e a próxima mensagem tenta novamente. O cliente MQTT tenta reconectar e volta a assinar após conexão bem-sucedida. As leituras publicadas durante uma interrupção podem ser perdidas: o firmware publica em QoS 0, não mantém fila local e não possui timestamp próprio. A imagem é gravada em disco e depois registrada em `fotos_sensor`; se o registro falhar, o arquivo fica em disco sem linha no banco.
 
 Os testes unitários simulam desconexão e retorno do callback, mensagens inválidas e falha do banco; não substituem a interrupção real de broker e banco. Para teste com serviços reais use `python -m unittest embarcado.test_integracao_mqtt -v`, com `PLUVIA_TEST_DB_URL` apontando para um banco de teste e `PLUVIA_TEST_BROKER`/`PLUVIA_TEST_BROKER_PORTA` se necessário. Esse teste grava e apaga dados associados a um identificador aleatório.
 

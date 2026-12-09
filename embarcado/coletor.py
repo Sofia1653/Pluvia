@@ -23,6 +23,38 @@ PORTA = int(os.environ.get("PLUVIA_BROKER_PORTA", "1883"))
 ALERTA = AlertaEmail.do_ambiente()
 
 
+def _altura_padrao_cm():
+    """Altura de montagem usada quando o sensor nao tem altura propria em `sensores`."""
+    try:
+        altura = float(os.environ["PLUVIA_ALTURA_CM"])
+    except (KeyError, ValueError):
+        return None
+    return altura if altura > 0 else None
+
+
+# O JSON usa PLUVIA_01 e o topico usa sensor01: a tabela `sensores` casa os dois (sensor_id ou alias_topico)
+# e o id canonico (sensor_id) e o que fica gravado. Sensor nao cadastrado continua sendo gravado, com o id
+# recebido, sem bairro. nivel_agua_cm = altura - distancia (minimo 0); NULL se a altura nao for conhecida.
+SQL_LEITURA = """
+    INSERT INTO leituras_sensor (sensor_id, distancia_cm, unidade_id, nivel_agua_cm)
+    SELECT COALESCE(s.sensor_id, %(sensor)s), %(distancia)s, s.unidade_id,
+           CASE WHEN COALESCE(s.altura_montagem_cm, %(altura)s::real) IS NULL THEN NULL
+                ELSE GREATEST(COALESCE(s.altura_montagem_cm, %(altura)s::real) - %(distancia)s, 0) END
+    FROM (SELECT 1) AS base
+    LEFT JOIN sensores s ON s.sensor_id = %(sensor)s OR s.alias_topico = %(sensor)s
+    ORDER BY (s.sensor_id = %(sensor)s) DESC NULLS LAST
+    LIMIT 1
+"""
+SQL_FOTO = """
+    INSERT INTO fotos_sensor (sensor_id, caminho, bytes)
+    SELECT COALESCE(s.sensor_id, %(sensor)s), %(caminho)s, %(bytes)s
+    FROM (SELECT 1) AS base
+    LEFT JOIN sensores s ON s.sensor_id = %(sensor)s OR s.alias_topico = %(sensor)s
+    ORDER BY (s.sensor_id = %(sensor)s) DESC NULLS LAST
+    LIMIT 1
+"""
+
+
 def on_connect(client, userdata, flags, reason_code, properties):
     if reason_code != 0:
         print("Conexao MQTT recusada:", reason_code)
@@ -73,8 +105,8 @@ def on_message(client, userdata, msg):
     try:
         with psycopg.connect(DB_URL, connect_timeout=3) as conn:
             conn.execute(
-                "INSERT INTO leituras_sensor (sensor_id, distancia_cm) VALUES (%s, %s)",
-                (sensor_id, distancia),
+                SQL_LEITURA,
+                {"sensor": sensor_id, "distancia": distancia, "altura": _altura_padrao_cm()},
             )
     except psycopg.Error as erro:
         logging.error("Erro ao salvar leitura no PostgreSQL: %s", erro)
@@ -102,6 +134,18 @@ def salvar_imagem(msg):
         print(f"Foto salva: {destino} ({len(msg.payload)} bytes)")
     except OSError as erro:
         print(f"Erro ao salvar foto: {erro}")
+        return
+    registrar_foto(sensor, destino, len(msg.payload))
+
+
+def registrar_foto(sensor, destino, tamanho):
+    """Registra a foto em fotos_sensor. O caminho e relativo a data/ para valer em qualquer container."""
+    caminho = destino.relative_to(PASTA_IMAGENS.parent).as_posix()
+    try:
+        with psycopg.connect(DB_URL, connect_timeout=3) as conn:
+            conn.execute(SQL_FOTO, {"sensor": sensor, "caminho": caminho, "bytes": tamanho})
+    except psycopg.Error as erro:
+        logging.error("Erro ao registrar foto no PostgreSQL (o arquivo foi salvo): %s", erro)
 
 
 def main():

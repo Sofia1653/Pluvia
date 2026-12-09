@@ -5,7 +5,7 @@
 - `applications/api/`: API FastAPI para leituras, risco e imagens.
 - `applications/dashboard/`: dashboard Streamlit integrado ao banco.
 - `schematics/`: esquemático das ligações.
-- `docs/`: relatório técnico (CSBC), guia de montagem e arquitetura.
+- `docs/`: relatório técnico (CSBC), guia de montagem, arquiteturas (`arquitetura_integrada.png` e a só embarcada) e [`pipeline.md`](pipeline.md).
 - `src/`: preparação, modelo e regras de alerta.
 - `docker-compose.yml`: infraestrutura local e configuração por ambiente.
 - `schema.sql` e `migrations/`: estrutura do banco.

@@ -1,4 +1,4 @@
-# PLUVIA — monitoramento de alagamentos com ESP32-CAM (Grupo 2)
+﻿# PLUVIA — monitoramento de alagamentos com ESP32-CAM (Grupo 2)
 
 Projeto da disciplina **Sistemas Embarcados** (CESAR School), professores Bella Nunes e Jymmy Barreto.
 Tema: **Ciências, vida e ambiente**.
@@ -7,14 +7,16 @@ O PLUVIA monitora pontos críticos de alagamento no Recife. Uma ESP32-CAM com se
 mede a distância até a superfície da água e fotografa o ponto. Os dados vão por Wi-Fi e MQTT até um broker
 Mosquitto. Um coletor Python valida e grava as leituras no PostgreSQL e as fotos em disco e manda um alerta por
 e-mail quando o nível da água sobe, e um dashboard Streamlit mostra o nível em tempo real. O modelo de risco por bairro (chuva, maré e histórico) fica
-em [pluvia-ml](https://github.com/ninahffbs/pluvia-ml) e é combinado com o sensor em `src/alerta.py`.
+em [pluvia-ml](https://github.com/ninahffbs/pluvia-ml). Neste repositório, o pipeline de ML (DAGs do Airflow, MLflow e API) calcula o risco de hoje por bairro e o combina com o sensor e a foto no `/risco` (`src/fusao.py`).
 
 - **Relatório técnico (CSBC):** [`docs/Projeto_Embarcados_Grupo2.pdf`](docs/Projeto_Embarcados_Grupo2.pdf)
 - **Esquemático:** [`schematics/esquematico_pluvia.png`](schematics/esquematico_pluvia.png)
 - **Guia de montagem e problemas comuns:** [`docs/guia_montagem.md`](docs/guia_montagem.md)
 - **Evidências do teste de bancada:** [`docs/evidencias/`](docs/evidencias/) (monitor serial, MQTT, banco, foto, dashboard e alerta por e-mail)
 
-![Arquitetura](docs/arquitetura_pluvia.png)
+![Arquitetura integrada](docs/arquitetura_integrada.png)
+
+O diagrama acima mostra o sistema completo (sensor, coleta, dados, Airflow, modelo, API e dashboard). O fluxo só do lado embarcado, usado no relatório de embarcados, está em [`docs/arquitetura_pluvia.png`](docs/arquitetura_pluvia.png). O pipeline de ML está descrito em [`docs/pipeline.md`](docs/pipeline.md).
 
 ## Estrutura do repositório
 
@@ -22,13 +24,13 @@ em [pluvia-ml](https://github.com/ninahffbs/pluvia-ml) e é combinado com o sens
 ├── README.md
 ├── docs/                  # Relatório em PDF (CSBC), guia de montagem, arquitetura
 ├── applications/
-│   ├── api/               # API FastAPI (leituras, risco e imagens)
-│   └── dashboard/         # Dashboard Streamlit (nível da água e análise das fotos)
+│   ├── api/               # API FastAPI (leituras, risco com fusão, previsão em lote, métricas e imagens)
+│   └── dashboard/         # Dashboard Streamlit (ponto monitorado, risco por bairro, modelo e sistema)
 ├── esp32-esp8266/         # Firmware da ESP32-CAM (PlatformIO, tarefas FreeRTOS)
 ├── schematics/            # Esquemático das ligações (PNG e SVG)
 ├── embarcado/             # Coletor MQTT, simulador da placa, testes e Mosquitto
-├── src/                   # Preparação de dados, modelo e regra de alerta combinada
-├── dags/                  # DAG do Airflow
+├── src/                   # Preparação de dados, modelo, fusão, maré, chuva e variáveis de hoje
+├── dags/                  # DAGs do Airflow (ingestão, clima, inferência)
 ├── notebooks/, reports/   # Experimentos de ML e prints do MLflow
 ├── schema.sql, migrations/# Estrutura do banco PostgreSQL
 └── docker-compose.yml     # Mosquitto, PostgreSQL, coletor, API, dashboard, MLflow, Airflow
@@ -75,7 +77,21 @@ docker compose up -d mosquitto postgres coletor dashboard
 O dashboard fica em http://localhost:8501. No Windows, libere a porta 1883 no firewall (comando no guia).
 Para subir tudo, inclusive API (porta 8000), MLflow (5000) e Airflow (8080): `docker compose up -d`.
 
-### 3. Sem Docker (opcional)
+### 3. Pipeline de ML (previsão de risco por bairro)
+
+O `docker compose up -d` já restaura o retrato do MLflow (os dois modelos registrados e as métricas, em `data/mlflow_snapshot.tar.gz`), importa o dataset
+e ativa as DAGs. O único passo manual é colocar o arquivo `dataset_ml_bairro_dia_completo.csv` (47 MB, fora do Git) em `csv/`: antes de subir, ou
+depois, rodando `docker compose run --rm dados-init` (sem o arquivo, o serviço avisa e termina sem erro).
+
+1. **Previsões:** a `pluvia_inferencia` roda de hora em hora. Para a demonstração, dispare-a com um cenário simulado:
+   `docker compose exec airflow-scheduler airflow dags trigger pluvia_inferencia --conf '{"cenario": "chuva_extrema", "modelo": "B"}'` (cenários simulados ficam sempre rotulados).
+2. **API:** `/docs` em http://localhost:8000. `POST /risco` devolve o nível do modelo, do sensor, da foto e o final.
+3. **Treinar de novo (opcional, ~40 min):** rode os notebooks `01_eda_preparacao` e `02_modelagem_mlflow` com `MLFLOW_TRACKING_URI=http://localhost:5000` e, depois,
+   `sh data/gerar_retrato_mlflow.sh` para atualizar o retrato.
+
+O funcionamento completo (tabelas, DAGs, regras de nível, validação cruzada, alertas e limitações) está em [`docs/pipeline.md`](docs/pipeline.md).
+
+### 4. Sem Docker (opcional)
 
 ```bash
 pip install -r requirements.txt
@@ -85,7 +101,7 @@ pip install -r applications/dashboard/requirements.txt
 streamlit run applications/dashboard/app.py
 ```
 
-### 4. Simulador (plano B sem hardware)
+### 5. Simulador (plano B sem hardware)
 
 ```bash
 python embarcado/simulador.py --broker 127.0.0.1 --sensor simulador01 --variar
@@ -124,8 +140,8 @@ O nível da água é `nivel_agua_cm = PLUVIA_ALTURA_CM - distancia_cm`.
 
 ```bash
 python -m unittest embarcado.test_coletor embarcado.test_alerta_email embarcado.test_simulador -v
-python -m unittest discover -s tests -v       # alerta e modelo
-python -m unittest discover -s test -v        # dashboard
+python -m unittest discover -s tests -v       # alerta, modelo, ingestão, clima, inferência, fusão, dashboard
+python -m pytest applications/api/test_api.py -q   # API (precisa do Compose no ar: banco, MLflow e modelo)
 ```
 
 O teste de integração `embarcado/test_integracao_mqtt.py` usa broker e PostgreSQL reais e só roda com

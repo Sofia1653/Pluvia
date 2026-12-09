@@ -1,4 +1,7 @@
-"""Ponte entre o embarcado e o modelo de risco: junta a previsao do ModeloRisco (chuva/mare/bairro)
+"""OBSOLETO: a fusao de nivel (modelo + sensor + foto) agora e feita por src/fusao.py, usada pela API (/risco) e pelo dashboard, e le
+o banco, nao o CSV. Este modulo e seus testes ficam como referencia da primeira versao.
+
+Ponte entre o embarcado e o modelo de risco: junta a previsao do ModeloRisco (chuva/mare/bairro)
 com a ultima leitura do ultrassom (embarcado/dados/leituras.csv) em um unico nivel de alerta 0-3.
 
 O modelo estima a propensao a alagar a partir de variaveis historicas; o sensor mede o nivel da agua agora.

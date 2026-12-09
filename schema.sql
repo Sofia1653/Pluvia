@@ -109,8 +109,28 @@ CREATE TABLE previsoes (
   rotulo        text NOT NULL CHECK (rotulo IN ('amplo','estrito')),
   probabilidade real CHECK (probabilidade BETWEEN 0 AND 1),
   nivel_risco   smallint CHECK (nivel_risco BETWEEN 0 AND 3),
-  modelo_versao text
+  modelo_versao text,
+  cenario       text NOT NULL DEFAULT 'real',      -- real | chuva_moderada | chuva_forte (demonstracao)
+  modelo_nome   text,                              -- nome no Model Registry (ex.: risco_alagamento_cenario_B)
+  run_id        text,                              -- execucao da DAG que gerou; retentativas atualizam em vez de duplicar
+  features      jsonb                              -- entradas usadas (auditoria)
 );
+CREATE UNIQUE INDEX previsoes_run_idx ON previsoes (run_id, unidade_id, rotulo, modelo_nome, cenario);
+CREATE INDEX previsoes_alvo_idx ON previsoes (data_alvo, unidade_id, gerada_em DESC);
+
+CREATE TABLE sensores (                            -- cadastro dos sensores: liga o id do JSON ao id do topico MQTT e ao bairro
+  sensor_id          text PRIMARY KEY,             -- id enviado no JSON (ex.: sensor01); e o id gravado nas leituras e fotos
+  alias_topico       text UNIQUE,                  -- id usado no topico pluvia/<alias>/... (ex.: sensor01)
+  unidade_id         int REFERENCES unidades,      -- bairro monitorado; NULL ate a tabela unidades ser populada (applications/api/importar_dataset.py)
+  altura_montagem_cm real CHECK (altura_montagem_cm > 0),  -- NULL: usa PLUVIA_ALTURA_CM do coletor
+  descricao          text
+);
+INSERT INTO sensores (sensor_id, alias_topico, descricao) VALUES
+  ('sensor01',    'sensor01',    'ESP32-CAM do ponto de demonstracao (firmware: topico e JSON sensor01)'),
+  ('PLUVIA_01',   NULL,          'Id antigo do firmware (leituras ate 03/12): mantido para o historico'),
+  ('simulador01', 'simulador01', 'Simulador MQTT (embarcado/simulador.py, padrao)'),
+  ('demo',        'demo',        'Simulador MQTT usado nos exemplos do README')
+ON CONFLICT DO NOTHING;
 
 CREATE TABLE leituras_sensor (                     -- ESP32-CAM via MQTT (embarcado/coletor.py)
   leitura_id    bigserial PRIMARY KEY,
@@ -125,11 +145,63 @@ CREATE TABLE fotos_sensor (                        -- JPEG da ESP32-CAM (topico 
   foto_id       bigserial PRIMARY KEY,
   sensor_id     text NOT NULL,
   ts_utc        timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  caminho       text NOT NULL,
-  bytes         int NOT NULL
+  caminho       text NOT NULL,                     -- relativo a data/ do coletor (ex.: imagens/sensor01/20261201_101500_000000.jpg)
+  bytes         int NOT NULL,
+  classe        text,                              -- lixo | agua | normal | fora; preenchido pela DAG de ingestao
+  confianca     real CHECK (confianca BETWEEN 0 AND 1)
+);
+
+CREATE TABLE sensor_dia (                          -- agregado diario do sensor (DAG pluvia_ingestao); dia local America/Recife
+  sensor_id          text NOT NULL,
+  dia                date NOT NULL,
+  unidade_id         int REFERENCES unidades,
+  n_leituras         int NOT NULL DEFAULT 0,
+  nivel_max_cm       real,                           -- nivel_agua_cm: maximo, media e mediana do dia (a mediana filtra ruido do ultrassom)
+  nivel_medio_cm     real,
+  nivel_mediano_cm   real,
+  n_fotos            int NOT NULL DEFAULT 0,
+  n_fotos_classif    int NOT NULL DEFAULT 0,         -- fotos ja classificadas (denominador das fracoes)
+  n_fotos_lixo       int NOT NULL DEFAULT 0,
+  n_fotos_agua       int NOT NULL DEFAULT 0,
+  atualizado_em      timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (sensor_id, dia)
+);
+
+CREATE TABLE dados_campo_dia (                     -- dados de campo por sensor e dia local (DAG pluvia_preparacao): chuva, mare, sensor, foto e modelo
+  sensor_id                 text NOT NULL,
+  dia                       date NOT NULL,
+  unidade_id                int REFERENCES unidades,
+  chuva_dia_mm              real,                  -- Open-Meteo (src/chuva.py); NULL se faltam horas validas
+  chuva_max_1h_mm           real,
+  chuva_d1_mm               real,
+  chuva_ult3d_mm            real,
+  chuva_ult7d_mm            real,
+  chuva_ult15d_mm           real,
+  chuva_ult30d_mm           real,
+  mare_max_dia_m            real,                  -- mare harmonica (src/mare.py)
+  mare_min_dia_m            real,
+  mare_amp_dia_m            real,
+  n_leituras                int NOT NULL DEFAULT 0,
+  altura_cm                 real,                  -- altura de montagem usada para converter o nivel em %
+  nivel_max_cm              real,                  -- do sensor_dia
+  nivel_mediano_cm          real,
+  nivel_sensor_max          smallint,              -- 0-3, pelo maximo do dia (src/fusao.py)
+  n_fotos_classif           int NOT NULL DEFAULT 0,
+  n_fotos_lixo              int NOT NULL DEFAULT 0,
+  n_fotos_agua              int NOT NULL DEFAULT 0,
+  nivel_foto_max            smallint,              -- 0-3, pela foto mais grave do dia (so conta confianca >= minima)
+  prob_modelo_max           real,                  -- previsoes do dia (cenario real): maior probabilidade e maior nivel
+  nivel_modelo_max          smallint,
+  modelo_nome               text,
+  modelo_subestimou         boolean,               -- sensor 2 niveis (ou mais) acima do modelo
+  alarme_sem_confirmacao    boolean,               -- modelo em Alerta ou Critico e o sensor ficou em Normal
+  foto_sensor_divergem      boolean,               -- foto e ultrassom 2 niveis (ou mais) distantes
+  atualizado_em             timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (sensor_id, dia)
 );
 
 CREATE INDEX IF NOT EXISTS leituras_sensor_ts_idx ON leituras_sensor (ts_utc DESC, leitura_id DESC);
+CREATE INDEX IF NOT EXISTS fotos_sensor_ts_idx ON fotos_sensor (sensor_id, ts_utc DESC);
 
 -- ================================================================ VIEWS (dataset de ML)
 -- Dia local = America/Recife (UTC-3, sem horario de verao).

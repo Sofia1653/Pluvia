@@ -7,6 +7,7 @@ E a primeira versao; o modelo proprio, treinado com fotos do local, esta previst
 Se torch/transformers nao estiverem instalados, classificar() devolve None e o dashboard
 continua funcionando sem a analise de imagem.
 """
+import threading
 from functools import lru_cache
 
 MODELO = "openai/clip-vit-base-patch32"
@@ -25,12 +26,22 @@ CLASSES = {
 
 
 @lru_cache(maxsize=1)
-def _pipeline():
+def _carregar():
     try:
         from transformers import pipeline
     except ImportError:
         return None
     return pipeline("zero-shot-image-classification", model=MODELO)
+
+
+# A API atende em varias threads. Duas chamadas simultaneas na primeira vez carregavam o modelo ao mesmo tempo e
+# deixavam o processo quebrado ("Cannot copy out of meta tensor"); a trava faz a segunda esperar a primeira.
+_TRAVA = threading.Lock()
+
+
+def _pipeline():
+    with _TRAVA:
+        return _carregar()
 
 
 def disponivel():
