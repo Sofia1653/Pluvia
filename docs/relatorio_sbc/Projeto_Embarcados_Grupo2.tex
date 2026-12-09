@@ -1,0 +1,466 @@
+\documentclass[12pt]{article}
+
+\usepackage{sbc-template}
+\usepackage{graphicx,url}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[brazil]{babel}
+\usepackage{array}
+\usepackage{float}
+
+\graphicspath{{../}{../../schematics/}}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\renewcommand{\tablename}{Tabela}
+\renewcommand{\figurename}{Figura}
+% nomes de arquivo e de topico dentro das tabelas
+\newcommand{\arq}[1]{{\footnotesize\texttt{#1}}}
+
+\sloppy
+
+\title{PLUVIA: monitoramento de pontos de alagamento\\ com ESP32-CAM, sensor ultrassônico e MQTT}
+
+\author{Beatriz Victória Costa Pinto\inst{1}, Gabrielle Mastellari Velozo\inst{1},\\
+  Júlio César Aragão Vilas Bôas\inst{1},\\
+  Maria Cláudia Rodrigues Corrêa de Oliveira Andrade\inst{1},\\
+  Maria Fernanda Oliveira de Moura Duarte\inst{1},\\
+  Nina Henrique França Fernandes Bento de Sá\inst{1}, Sofia Gomes Tenório\inst{1}}
+
+\address{CESAR School -- Recife, PE -- Brasil\\
+  Disciplina de Sistemas Embarcados -- Profs. Bella Nunes e Jymmy Barreto
+  \email{\{bvcp,gmv2,jcavb,mcrcoa,mfomd,nhffbs,sgt\}@cesar.school}
+}
+
+\begin{document}
+
+\maketitle
+\pagestyle{empty}
+
+\begin{abstract}
+  This paper presents the embedded subsystem of PLUVIA, an IoT solution for monitoring
+  urban flooding points in Recife. The prototype uses an AI Thinker ESP32-CAM with an OV2640 camera and an HC-SR04
+  ultrasonic sensor. The board measures the distance to the water surface every two seconds, captures an image every
+  ten seconds and publishes both over Wi-Fi using MQTT. A Python collector validates the messages, stores readings in
+  PostgreSQL and images on disk, sends an e-mail alert when the water level reaches the alert range, and a Streamlit
+  dashboard shows the water level in near real time.
+\end{abstract}
+
+\begin{resumo}
+  Este artigo apresenta o subsistema embarcado do PLUVIA, uma solução de Internet das
+  Coisas para monitoramento de pontos críticos de alagamento no Recife. O protótipo utiliza uma ESP32-CAM AI Thinker
+  com câmera OV2640 e sensor ultrassônico HC-SR04. A placa mede a distância até a superfície da água a cada dois
+  segundos, captura uma imagem a cada dez segundos e publica os dados por Wi-Fi via MQTT. Um coletor Python valida as
+  mensagens, grava as leituras no PostgreSQL e as imagens em disco e envia um alerta por e-mail quando o nível da água
+  atinge a faixa de alerta, e um dashboard Streamlit exibe o nível da água quase em tempo real.
+\end{resumo}
+
+\section{Introdução}
+
+Alagamentos urbanos exigem observação local, porque o nível da água pode variar bastante entre pontos próximos.
+O PLUVIA combina leitura física, imagem e infraestrutura de dados para fornecer uma base de monitoramento de pontos
+críticos. O projeto se enquadra no tema \textbf{Ciências, vida e ambiente} e também possui um modelo de risco de
+alagamento por bairro, desenvolvido em outra disciplina, que estima o risco a partir de chuva, maré e histórico de
+ocorrências da Defesa Civil.
+
+A parte embarcada, objeto deste artigo, é responsável por produzir sinais confiáveis no ponto de medição, com
+baixo custo e comunicação sem fio. Seu objetivo é medir a distância entre o sensor e a superfície da água, transmitir
+o dado em formato estruturado e enviar uma fotografia do ponto. A distância é convertida em nível de água pela
+expressão \texttt{nivel\_agua\_cm = altura\_montagem\_cm - distancia\_cm}, em que a altura de montagem é configurada
+no dashboard.
+
+O restante do artigo está organizado da seguinte forma: a Seção~\ref{sec:metodologia} descreve a metodologia, com hardware, firmware,
+comunicação, persistência e dashboard; a Seção~\ref{sec:resultados} apresenta os resultados dos testes; a Seção~\ref{sec:limitacoes} discute limitações; e
+a Seção~\ref{sec:conclusao} conclui o trabalho. Os principais trechos de código estão no Apêndice~A.
+
+\section{Metodologia}\label{sec:metodologia}
+
+O desenvolvimento foi dividido em hardware, firmware, comunicação, coleta e visualização. Todo o código está
+versionado no GitHub, organizado nas pastas \texttt{esp32-esp8266/} (firmware), \texttt{embarcado/}
+(coletor e simulador), \texttt{applications/} (dashboard e API), \texttt{schematics/} e \texttt{docs/}.
+A infraestrutura local (Mosquitto, PostgreSQL, coletor e dashboard) é executada com Docker Compose. A arquitetura
+geral está na Figura~\ref{fig:arquitetura}.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{arquitetura_pluvia.png}
+\caption{Arquitetura e fluxo de comunicação do PLUVIA}
+\label{fig:arquitetura}
+\end{figure}
+
+\subsection{Hardware e ligações}
+
+A Tabela~\ref{tab:componentes} resume os componentes e as ligações do protótipo, e a Figura~\ref{fig:esquematico} apresenta o esquemático.
+
+\begin{table}[H]
+\centering
+\caption{Componentes e ligações}
+\label{tab:componentes}
+\begin{tabular}{L{3.4cm}L{4.1cm}L{6.0cm}}
+\hline
+\textbf{Componente} & \textbf{Função} & \textbf{Ligação principal} \\
+\hline
+ESP32-CAM AI Thinker & Processamento, Wi-Fi e publicação MQTT & Placa principal; alimentação estável de 5~V \\
+Câmera OV2640 & Captura de imagem & Conector de câmera da ESP32-CAM \\
+HC-SR04 & Medição de distância & TRIG em GPIO14; ECHO em GPIO15 via resistor de 1~k$\Omega$; VCC 5~V; GND comum \\
+LED vermelho da placa & Indicador local de nível (atuador) & GPIO33, aceso em nível baixo \\
+Conversor USB-serial FTDI YP-05 & Gravação e monitor serial & RX/TX cruzados, GND comum, jumper em 5~V \\
+\hline
+\end{tabular}
+\end{table}
+
+Os pinos GPIO14 e GPIO15 são compartilhados com a interface microSD da ESP32-CAM; por isso o protótipo opera sem
+cartão inserido. O ECHO do HC-SR04 trabalha em 5~V, acima do limite de 3,3~V das entradas da ESP32. A ligação atual
+usa um resistor de 1~k$\Omega$ em série com o GPIO15; a complementação com 2~k$\Omega$ para o GND, formando um divisor de tensão,
+está registrada como melhoria.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=.85\textwidth]{esquematico_pluvia.png}
+\caption{Esquemático de ligação da ESP32-CAM, do HC-SR04 e do conversor USB-serial}
+\label{fig:esquematico}
+\end{figure}
+
+\subsection{Firmware}
+
+O firmware foi desenvolvido no VS Code com PlatformIO, para a placa \texttt{esp32cam}, usando o framework
+Arduino sobre o FreeRTOS do ESP32. O arquivo principal é \texttt{esp32-esp8266/src/main.cpp}. Na
+inicialização, o código configura a câmera, o sensor, o Wi-Fi e o cliente MQTT (biblioteca PubSubClient). A frequência
+da CPU é reduzida para 160~MHz e o modo de economia do rádio é habilitado, para diminuir aquecimento e consumo.
+
+O trabalho é dividido em quatro tarefas FreeRTOS, todas no núcleo 1, enquanto o núcleo 0 fica com a pilha Wi-Fi.
+A tarefa \texttt{ultrassom}, de maior prioridade, mede a distância a cada 2~s com período fixo
+(\texttt{vTaskDelayUntil}) e envia a leitura para uma fila. A tarefa \texttt{rede} mantém Wi-Fi e MQTT
+conectados e publica as leituras que chegam pela fila. A tarefa \texttt{camera} captura e publica uma foto a cada
+10~s. A tarefa \texttt{led} mostra o estado no LED da placa. Como o cliente MQTT não pode ser usado por duas tarefas
+ao mesmo tempo, as tarefas de rede e de câmera o compartilham por um mutex. Assim, o envio de uma foto ou uma tentativa
+de reconexão não atrasa a medição.
+
+A leitura do ultrassom usa um pulso de disparo de 10~$\mu$s e espera o eco por até 30~ms. Valores entre 2~cm e 400~cm
+são aceitos; leituras sem eco ou fora da faixa são descartadas. A câmera captura JPEG em 320~$\times$~240 pixels com
+qualidade 15. Antes de cada foto, o firmware descarta um quadro do buffer, para que a imagem enviada corresponda ao
+ciclo atual. O firmware tenta reconectar ao Wi-Fi a cada 30~s e ao broker MQTT a cada 3~s; sem conexão, a fila é
+esvaziada, para que leituras antigas não sejam gravadas com o horário errado. Se a câmera não inicializar, a tarefa
+de câmera não é criada e o ultrassom continua funcionando.
+
+O LED vermelho da própria placa (GPIO33) funciona como atuador e indicador local de nível, usando a mesma regra do
+dashboard: fica aceso fixo no nível normal e pisca cada vez mais rápido em atenção, alerta e crítico. Sem conexão com
+o broker, ele dá duas piscadas curtas a cada 2~s, e sem leitura válida fica apagado. O código também aceita um LED RGB
+externo nos GPIOs 13, 12 e 2, desativado por padrão porque o kit do grupo não possui esse componente. As mensagens
+de diagnóstico vão ao monitor serial em 9600 baud. O ambiente \texttt{teste-camera} do PlatformIO grava um
+firmware alternativo que mostra a foto e a distância em uma página web, sem MQTT, usado para validar o hardware
+isoladamente.
+
+\subsection{Comunicação MQTT}
+
+A comunicação usa MQTT 3.1.1 sobre Wi-Fi 2,4~GHz, em rede local, com o broker Mosquitto na porta 1883. Cada placa
+publica em dois tópicos, descritos na Tabela~\ref{tab:topicos}. O identificador do sensor é o mesmo no tópico e no JSON
+(\texttt{sensor01}), o que permite associar leituras e fotos sem mapeamento adicional.
+
+\begin{table}[H]
+\centering
+\caption{Tópicos MQTT}
+\label{tab:topicos}
+\begin{tabular}{L{3.7cm}L{4.2cm}L{1.5cm}L{3.6cm}}
+\hline
+\textbf{Tópico} & \textbf{Conteúdo} & \textbf{Período} & \textbf{Destino} \\
+\hline
+\arq{pluvia/sensor01/ leituras} & JSON \arq{\{"sensor\_id": "sensor01", "distancia\_cm": 12.34\}} & 2~s & Tabela \arq{leituras\_sensor} \\
+\arq{pluvia/sensor01/ camera} & JPEG binário, 320~$\times$~240 & 10~s & \arq{data/imagens/ sensor01/} \\
+\hline
+\end{tabular}
+\end{table}
+
+\subsection{Coletor e persistência}
+
+O coletor (\texttt{embarcado/coletor.py}) foi implementado em Python com a biblioteca Paho MQTT e assina os
+curingas \texttt{pluvia/+/leituras} e \texttt{pluvia/+/camera}. Cada leitura é decodificada e validada:
+o payload deve ser um objeto JSON, o \texttt{sensor\_id} deve ser um texto não vazio e a distância deve ser um
+número finito entre 2 e 400~cm. Leituras válidas são inseridas na tabela \texttt{leituras\_sensor} do PostgreSQL,
+que registra o horário de recepção. Imagens precisam começar e terminar com os marcadores JPEG, ter no máximo 2~MB e
+vir de um tópico com identificador válido; elas são gravadas em disco, em uma pasta por sensor.
+
+O coletor reconecta automaticamente ao broker e refaz as assinaturas a cada nova conexão. Se o banco estiver
+indisponível, a falha é registrada no log, a leitura afetada é descartada e o coletor continua processando as
+mensagens seguintes. Para demonstrações sem hardware, o script \texttt{embarcado/simulador.py} publica leituras
+e fotos nos mesmos tópicos da placa.
+
+Como funcionalidade extra, o coletor envia um alerta por e-mail (\texttt{embarcado/alerta\_email.py}). Cada
+leitura válida é convertida em nível de risco pela mesma regra do dashboard (25\%, 50\% e 75\% da altura de montagem).
+Quando o ponto atinge a faixa configurada (por padrão, \textbf{Alerta}) em duas leituras seguidas, o coletor envia um
+e-mail com o nível em centímetros, a porcentagem da altura, o horário e o link do dashboard. A exigência de duas
+leituras evita alarmes causados por um eco falso isolado. Um novo e-mail só é enviado se o nível subir de faixa ou,
+se continuar alto, a cada 10 minutos; quando o nível fica abaixo do limite por cinco leituras seguidas (10~s), o
+coletor avisa que a situação normalizou. O envio usa SMTP com STARTTLS (Gmail com senha de app) em uma \textit{thread} separada, para que a demora
+do servidor de e-mail não atrase a recepção das leituras, e uma falha de envio é apenas registrada no log. As
+credenciais ficam no arquivo \texttt{.env}, fora do repositório; sem elas, o alerta fica desligado.
+
+\subsection{Dashboard}
+
+O dashboard (\texttt{applications/dashboard/app.py}) foi feito com Streamlit e consulta diretamente o
+PostgreSQL. A área de monitoramento é atualizada a cada 5~s e mostra a última leitura, o nível da água calculado a
+partir da altura de montagem, o status em quatro níveis (normal, atenção, alerta e crítico), o gráfico do nível ao
+longo do tempo e a última foto do ponto. A altura de montagem e os limites dos níveis, em porcentagem dessa altura, são configurados na barra
+lateral. Após 10 minutos sem leitura, o painel avisa que o sensor está sem dados recentes. Opcionalmente, as fotos
+podem ser classificadas por um modelo de visão (CLIP, \textit{zero-shot}) como normal, água acumulada ou lixo.
+
+\section{Resultados}\label{sec:resultados}
+
+\subsection{Teste de bancada ponta a ponta}
+
+O fluxo completo foi testado em 3 de dezembro de 2026 com a placa real. O firmware foi gravado pelo conversor
+USB-serial, a ESP32-CAM se conectou a uma rede Wi-Fi doméstica de 2,4~GHz e publicou no broker Mosquitto executado em
+Docker em um notebook da mesma rede. O coletor, o PostgreSQL e o dashboard rodaram no mesmo Docker Compose. Durante o
+teste, uma mão foi aproximada e afastada do sensor para variar a distância medida. A Figura~\ref{fig:serial} mostra o início da saída
+do monitor serial: a câmera inicializa, a placa obtém IP, conecta ao broker e passa a publicar leituras e fotos.
+
+\begin{figure}[H]
+\centering
+\begin{minipage}{.95\textwidth}
+\footnotesize
+\begin{verbatim}
+Camera pronta: JPEG 320x240.
+Conectando ao Wi-Fi. Confira include/secrets.h.
+Wi-Fi conectado.
+IP da placa: 192.168.0.191
+Conectando ao MQTT 192.168.0.223:1883...
+MQTT conectado.
+{"sensor_id":"sensor01","distancia_cm":63.45} - publicado
+{"sensor_id":"sensor01","distancia_cm":64.64} - publicado
+Foto: 4122 bytes, publicada
+{"sensor_id":"sensor01","distancia_cm":65.10} - publicado
+...
+{"sensor_id":"sensor01","distancia_cm":14.44} - publicado
+{"sensor_id":"sensor01","distancia_cm":13.89} - publicado
+\end{verbatim}
+\end{minipage}
+\caption{Trecho do monitor serial da ESP32-CAM durante o teste (9600 baud)}
+\label{fig:serial}
+\end{figure}
+
+A Tabela~\ref{tab:bancada} resume o que foi observado em cada etapa do fluxo. Os registros completos estão em
+\texttt{docs/evidencias/}: saída serial, mensagens recebidas no broker, linhas da tabela
+\texttt{leituras\_sensor}, a última foto, o print do dashboard e o log do alerta por e-mail.
+
+\begin{table}[H]
+\centering
+\caption{Resultados do teste de bancada}
+\label{tab:bancada}
+\begin{tabular}{L{2.6cm}L{4.4cm}L{6.5cm}}
+\hline
+\textbf{Etapa} & \textbf{Verificação} & \textbf{Resultado} \\
+\hline
+Firmware e sensores & Monitor serial após gravação e reinício & Câmera inicializada; 35 leituras válidas e 7 fotos publicadas em cerca de 73~s, sem leituras descartadas nem reinícios \\
+Wi-Fi e MQTT & Conexão da placa e assinatura de \texttt{pluvia/+/leituras} com \texttt{mosquitto\_sub} & Placa conectada na primeira tentativa; mensagens recebidas a cada 2~s com \texttt{sensor\_id} igual ao do tópico \\
+Coletor e banco & Consulta à tabela \texttt{leituras\_sensor} e à pasta de imagens & 38 leituras gravadas entre 19:44:43 e 19:45:56, com distâncias de 7,97 a 199,57~cm; fotos JPEG de 3,4 a 4,1~KB salvas a cada 10~s \\
+Dashboard & Abertura do painel em \texttt{localhost:8501} & Última leitura exibida como ``há 0 s''; gráfico, métricas e última foto atualizados a cada 5~s, sem recarregar a página \\
+\hline
+\end{tabular}
+\end{table}
+
+Para aproximar o teste da aplicação real, a placa foi posicionada sobre um pote com água, com o ultrassom apontado
+perpendicularmente à superfície, a cerca de 30~cm da água e com iluminação, pois o foco fixo da câmera fica
+borrado a poucos centímetros. A Figura~\ref{fig:dashboard} mostra o dashboard nesse momento, com altura de montagem de 30~cm: a
+distância medida ficou em torno de 26 a 28~cm, o que corresponde a um nível de 2 a 4~cm (status \textbf{Normal}), e a
+última foto mostra a água no pote. O gráfico reúne todas as leituras do dia, inclusive os testes anteriores com a mão. Com o
+sensor inclinado ou perto da borda do pote, as leituras oscilaram entre cerca de 5 e 90~cm por causa de reflexões
+nas paredes; alinhado ao centro, elas ficaram estáveis, com variação de cerca de 1~cm. A Figura~\ref{fig:foto} é uma das fotos do
+pote enviadas pela placa e gravadas pelo coletor.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{evidencias/dashboard.jpg}
+\caption{Dashboard com as leituras reais do sensor01 e a última foto, com a placa sobre um pote com água}
+\label{fig:dashboard}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=.45\textwidth]{evidencias/foto_esp32cam.jpg}
+\caption{Foto JPEG 320 $\times$ 240 do pote com água capturada pela ESP32-CAM e salva pelo coletor}
+\label{fig:foto}
+\end{figure}
+
+Depois da divisão do firmware em tarefas FreeRTOS, o teste foi repetido com a mesma placa. A placa criou as quatro
+tarefas, conectou ao broker na primeira tentativa e manteve a publicação de leituras a cada 2~s e de fotos a cada
+10~s. Para verificar se a nova organização afetava a medição, o sensor ficou parado por 60~s apontado para uma parede a
+cerca de 1~m: as 30 leituras foram válidas, nenhuma foi descartada, e a maioria ficou entre 103 e 112~cm. Cerca de
+uma em cada seis leituras retornou aproximadamente 225~cm, o dobro da distância real, o que indica um eco duplo entre
+o sensor e a parede. Um filtro de mediana sobre as últimas leituras é uma melhoria simples para esse efeito.
+
+O alerta por e-mail também foi testado com a placa real, com altura de montagem de 30~cm e envio pelo Gmail. Com
+a mão aproximada do sensor, as distâncias caíram de cerca de 104~cm para 13,39~cm e 12,66~cm (nível de 16,6 e 17,3~cm,
+acima de 50\% da altura). Na segunda leitura seguida acima do limite, o coletor enviou o e-mail de \textbf{Alerta}. Ao
+afastar a mão para cerca de 17~cm, a primeira leitura abaixo do limite gerou o e-mail informando que o nível voltou
+para \textbf{Atenção}. Os dois e-mails chegaram em poucos segundos, e o coletor continuou recebendo leituras e fotos
+durante o envio. O log está em \texttt{docs/evidencias/alerta\_email.txt}. No teste com o pote, as leituras
+oscilantes geraram e-mails alternados de \textbf{Crítico} e normalização, porque nessa versão bastava uma leitura abaixo
+do limite para avisar a normalização. A regra foi corrigida para exigir cinco leituras seguidas abaixo do limite.
+
+\subsection{Testes automatizados}
+
+O repositório possui testes automatizados executados com \texttt{unittest}, resumidos na Tabela~\ref{tab:testes}. Todos
+passaram na versão entregue. O teste de integração com broker e banco reais
+(\texttt{embarcado/test\_integracao\_mqtt.py}) só é executado quando a variável \texttt{PLUVIA\_TEST\_DB\_URL}
+está definida.
+
+\begin{table}[H]
+\centering
+\caption{Testes automatizados}
+\label{tab:testes}
+\begin{tabular}{L{4.3cm}L{6.7cm}L{2.5cm}}
+\hline
+\textbf{Arquivo} & \textbf{O que verifica} & \textbf{Resultado} \\
+\hline
+\arq{embarcado/ test\_coletor.py} & Reconexão e reassinatura; payloads inválidos (JSON vazio, lista, bytes inválidos, NaN, booleano); imagem não JPEG e tópico inválido; falha do banco sem interromper as próximas mensagens & 5 testes, todos passam \\
+\arq{embarcado/ test\_alerta\_email.py} & Mesma regra de nível do dashboard; alerta desligado sem credenciais; leitura isolada não dispara; um e-mail por faixa e aviso de normalização; repetição após o intervalo; sensores independentes; STARTTLS e login; falha de SMTP sem exceção; leitura oscilante não gera e-mails alternados & 9 testes, todos passam \\
+\arq{embarcado/ test\_simulador.py} & Ciclo de variação da distância do simulador & 1 teste, passa \\
+\arq{test/ test\_dashboard.py} & Associação de câmera e foto recente; filtro por sensor; banco indisponível & 3 testes, todos passam \\
+\arq{tests/} & Regra de alerta combinada e modelo de risco & 12 testes, todos passam \\
+\hline
+\end{tabular}
+\end{table}
+
+\subsection{Problemas encontrados e soluções}
+
+Durante a montagem em bancada surgiram os problemas resumidos na Tabela~\ref{tab:problemas}, documentados com mais detalhes em
+\texttt{docs/guia\_montagem.md}.
+
+\begin{table}[H]
+\centering
+\caption{Problemas encontrados e soluções}
+\label{tab:problemas}
+\begin{tabular}{L{3.6cm}L{5.0cm}L{4.9cm}}
+\hline
+\textbf{Problema} & \textbf{Causa provável} & \textbf{Solução adotada} \\
+\hline
+Brownout com câmera e Wi-Fi ativos & Queda de tensão na alimentação ou emendas na protoboard & Fonte de 5~V estável, jumpers inteiros e alimentação direta pelo USB \\
+Ultrassom sem leitura & HC-SR04 em 3,3~V, cartão microSD inserido ou ECHO sem adaptação & Sensor em 5~V, sem microSD e resistor no ECHO \\
+Conflito em GPIO14/15 & Pinos compartilhados com a interface microSD & Operar sem cartão \\
+Foto do ciclo anterior & Buffer da câmera mantém o quadro anterior & Descartar um quadro antes da captura enviada \\
+Placa não conecta ao broker & IP errado, firewall, broker parado ou rede de 5~GHz & Reconexão automática; rede 2,4~GHz; liberar a porta 1883 \\
+\hline
+\end{tabular}
+\end{table}
+
+\section{Limitações}\label{sec:limitacoes}
+
+\begin{itemize}
+\item A comunicação usa IPv4 na rede local; IPv6 não foi implementado nesta versão.
+\item O broker opera sem autenticação e sem TLS, o que é aceitável apenas em rede controlada.
+\item O horário da leitura é o da recepção no banco, não o da placa, pois o firmware não usa NTP.
+\item Os limites de nível do LED ficam fixos no firmware; alterar a configuração do dashboard não muda o LED.
+\item A proteção elétrica do ECHO ainda não forma um divisor de tensão completo.
+\item Os limites de nível da água são provisórios e precisam ser calibrados no local de instalação.
+\item O sensor não é usado como variável de treinamento do modelo de risco, pois não há histórico de leituras; a
+combinação é feita por regra, tomando o maior entre o nível do modelo e o do sensor (\texttt{src/alerta.py}).
+\end{itemize}
+
+\section{Conclusão}\label{sec:conclusao}
+
+A parte embarcada do PLUVIA implementa um caminho completo de aquisição e visualização: a ESP32-CAM mede a
+distância com o ultrassom e captura imagens, o MQTT transporta os dados até o computador local, o coletor valida e
+persiste os eventos no PostgreSQL e em disco, avisa por e-mail quando o nível atinge a faixa de alerta, e o dashboard apresenta o nível da água e a última foto, atualizados a
+cada 5~s. O firmware é organizado em tarefas FreeRTOS que separam medição, comunicação, câmera e indicador local, e trata as falhas mais relevantes para o protótipo: ausência de eco, falha da câmera, queda do
+Wi-Fi e desconexão do broker.
+
+Como trabalhos futuros, destacam-se a migração para IPv6, a autenticação e criptografia do broker, a sincronização
+de horário por NTP, o divisor de tensão completo no ECHO, um filtro de mediana nas leituras, a configuração dos limites do LED pelo broker e o envio dos
+alertas também por aplicativos de mensagem instantânea.
+
+\section*{Declaração de uso de inteligência artificial}
+
+Declaro que utilizei as ferramentas de Inteligência Artificial ChatGPT e Claude neste
+trabalho/atividade para pair programming, otimização do tempo de desenvolvimento, auxílio em pesquisas e revisão
+textual. O uso ocorreu nas etapas de desenvolvimento do código, pesquisa e redação/revisão da documentação. Revisei
+criticamente o conteúdo gerado e assumo a responsabilidade integral pela versão final apresentada.
+
+\nocite{*}
+\bibliographystyle{sbc}
+\bibliography{referencias}
+
+\section*{Apêndice A. Trechos principais de código}
+
+O código completo está no repositório do projeto. A seguir, os trechos centrais do fluxo.
+
+\subsection*{A.1. Leitura e validação no firmware (\texttt{esp32-esp8266/src/main.cpp})}
+
+{\footnotesize
+\begin{verbatim}
+float medirDistancia() {
+    digitalWrite(TRIG_PIN, LOW);
+    delayMicroseconds(3);
+    digitalWrite(TRIG_PIN, HIGH);
+    delayMicroseconds(10);
+    digitalWrite(TRIG_PIN, LOW);
+    unsigned long duracao = pulseIn(ECHO_PIN, HIGH, 30000);
+    float distancia = duracao * 0.0343f / 2.0f;
+    return duracao && distancia >= 2 && distancia <= 400
+           ? distancia : -1;
+}
+\end{verbatim}
+}
+
+\subsection*{A.2. Tarefas de medição e de publicação (\texttt{esp32-esp8266/src/main.cpp})}
+
+{\footnotesize
+\begin{verbatim}
+void tarefaUltrassom(void*) {
+    TickType_t proximo = xTaskGetTickCount();
+    for (;;) {
+        float distancia = medirDistancia();
+        if (distancia >= 0) {
+            nivelAtual = calcularNivel(distancia);
+            xQueueSend(filaLeituras, &distancia, 0);
+        }
+        // periodo fixo de 2 s
+        vTaskDelayUntil(&proximo, PERIODO_LEITURA);
+    }
+}
+// trecho da tarefaRede: publica as leituras da fila
+// com o mutex do cliente MQTT
+xSemaphoreTake(mutexMqtt, portMAX_DELAY);
+mqtt.loop();
+while (xQueueReceive(filaLeituras, &distancia, 0) == pdTRUE) {
+    snprintf(mensagem, sizeof(mensagem),
+             "{\"sensor_id\":\"sensor01\",\"distancia_cm\":%.2f}",
+             distancia);
+    mqtt.publish(TOPICO, mensagem);
+}
+xSemaphoreGive(mutexMqtt);
+\end{verbatim}
+}
+
+\subsection*{A.3. Validação e gravação no coletor (\texttt{embarcado/coletor.py})}
+
+{\footnotesize
+\begin{verbatim}
+dados = json.loads(msg.payload.decode("utf-8"))
+if not isinstance(dados, dict):
+    raise ValueError("o payload deve ser um objeto JSON")
+sensor_id = dados.get("sensor_id")
+distancia = dados.get("distancia_cm")
+if (isinstance(distancia, bool)
+        or not isinstance(distancia, (int, float))
+        or not 2 <= distancia <= 400
+        or not math.isfinite(distancia)):
+    raise ValueError("distancia_cm deve ser um numero entre 2 e 400")
+...
+with psycopg.connect(DB_URL, connect_timeout=3) as conn:
+    conn.execute(
+        "INSERT INTO leituras_sensor (sensor_id, distancia_cm) "
+        "VALUES (%s, %s)", (sensor_id, distancia))
+\end{verbatim}
+}
+
+\subsection*{A.4. Execução}
+
+{\footnotesize
+\begin{verbatim}
+cp .env.example .env
+docker compose up -d mosquitto postgres coletor dashboard
+cd esp32-esp8266 && pio run -e esp32cam -t upload
+python -m unittest embarcado.test_coletor \
+    embarcado.test_alerta_email embarcado.test_simulador -v
+\end{verbatim}
+}
+
+\end{document}
