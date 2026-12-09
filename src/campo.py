@@ -98,7 +98,8 @@ def atualizar_dados_campo(conn, dias=7, hoje=None):
         linhas = [dict(zip(COLUNAS_BASE, l)) for l in cur.fetchall()]
     if not linhas:
         return 0
-    horas = features_hoje.carregar_chuva_horaria(conn, fim)
+    # a partir do dia mais antigo da janela: o acumulado de 30 dias dele vai ate 30 dias antes de `inicio`, nao de `fim`
+    horas = features_hoje.carregar_chuva_horaria(conn, inicio)
     registros = []
     for l in linhas:
         l["nivel_sensor_max"] = fusao.nivel_agua(l["nivel_max_cm"], l["altura_cm"])
