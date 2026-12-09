@@ -23,4 +23,13 @@ O `schema.sql` completo é executado automaticamente apenas na criação de um v
 
 A conexão MQTT é refeita pelo cliente e as assinaturas são solicitadas novamente em `on_connect`. As mensagens são recebidas em QoS 0; uma interrupção pode causar perda. O coletor registra a falha de banco e segue operando, mas descarta a leitura que falhou. Se o banco falhar ao registrar uma foto, o arquivo é mantido em disco, mas fica sem linha em `fotos_sensor`. O estudo para recuperação está em `embarcado/ROBUSTEZ.md`.
 
+## CSV para o modelo via MQTT
+
+`embarcado/csv_mqtt_modelo.py` manda um recorte de `csv/dataset_ml_bairro_dia_completo.csv` ao modelo pelo broker e compara a previsão com o que aconteceu (`alagou_estrito`). São dois processos:
+
+- **ponte** (serviço `ponte-modelo`, perfil `modelo-mqtt`): assina `pluvia/modelo/entrada`, chama `POST /previsao/lote` da API e publica em `pluvia/modelo/saida`. Suba com `docker compose --profile modelo-mqtt up -d --build ponte-modelo`, ou rode local com `python embarcado/csv_mqtt_modelo.py ponte --api http://127.0.0.1:8000`.
+- **enviar**: lê o CSV, filtra e publica em lotes de até 500 linhas; espera as respostas e imprime bairro, data, probabilidade, nível e se alagou. Ex.: `python embarcado/csv_mqtt_modelo.py enviar --bairro Afogados --de 2019-06-01 --ate 2019-06-30` ou `... enviar --so-alagou --quantidade 50`.
+
+Entrada: `{"lote_id", "cenario_modelo": "A"|"B", "linhas": [...]}`; saída: `{"lote_id", "modelo", "versao", "resultados": [{"bairro", "data", "probabilidade", "nivel_risco"}]}` ou `{"lote_id", "erro"}`. As colunas `alagou_*` nunca saem do lado de quem envia. O padrão é o cenário A, porque o CSV histórico tem a chuva do dia; os dias do CSV estão no treino do modelo, então o resultado demonstra a comunicação, não mede desempenho.
+
 O dashboard (http://localhost:8501) lê leituras, fotos e previsões do banco, e o risco, as métricas e a saúde da API. A classe de cada foto vem de `fotos_sensor` (a DAG `pluvia_ingestao` a classifica), não de arquivo local. A previsão por bairro continua sem usar o sensor; o sensor e a foto entram na fusão do nível final. Os limites de alerta (do painel, em % da altura, e da API, em cm) precisam de calibração real e ainda são independentes; ver `applications/dashboard/README.md`.
