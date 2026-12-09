@@ -68,6 +68,16 @@ class NotificarFalhaTest(unittest.TestCase):
             with self.assertLogs("pluvia.alertas_dag", level="ERROR"):
                 self.assertEqual(alertas_dag.notificar_falha(contexto(), enviar=quebra, agora=1000), "erro")
 
+    def test_envio_que_falhou_nao_conta_para_o_limite(self):
+        def quebra(assunto, corpo):
+            raise OSError("smtp fora")
+        with patch.dict(os.environ, self.ambiente, clear=True):
+            with self.assertLogs("pluvia.alertas_dag", level="ERROR"):
+                primeiro = alertas_dag.notificar_falha(contexto(), enviar=quebra, agora=1000)
+            segundo = alertas_dag.notificar_falha(contexto(), enviar=self.enviar, agora=1900)
+        self.assertEqual((primeiro, segundo), ("erro", "enviado"))
+        self.assertEqual(len(self.enviados), 1)
+
     def test_contexto_incompleto_nao_quebra(self):
         with patch.dict(os.environ, {"ALERTA_DAG_ESTADO": self.ambiente["ALERTA_DAG_ESTADO"]}, clear=True):
             self.assertEqual(alertas_dag.notificar_falha({}), "sem_email")

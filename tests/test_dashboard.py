@@ -211,7 +211,7 @@ class DashboardTest(unittest.TestCase):
             metricas = metricas_da_tela(app)
             self.assertEqual(metricas["Nível da água"], "5.0 cm")
             self.assertFalse(any("não envia leituras" in w.value for w in app.warning))
-            ontem = datetime.now().date() - timedelta(days=1)
+            ontem = datetime.now(dashboard.FUSO).date() - timedelta(days=1)     # o dia do painel e o de Recife, nao o do relogio local
             app.date_input[0].set_value(ontem).run()
             app.date_input[1].set_value(ontem).run()
             self.assertTrue(any("Nenhuma leitura" in i.value for i in app.info))

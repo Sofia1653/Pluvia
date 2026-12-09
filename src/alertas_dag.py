@@ -63,22 +63,30 @@ def montar_mensagem(contexto, link_dashboard=""):
     return assunto, "\n".join(linhas)
 
 
-def _pode_enviar(dag, cfg, agora):
+def _ler_estado(cfg):
     caminho = Path(cfg["estado"])
     try:
-        ultimos = json.loads(caminho.read_text(encoding="utf-8")) if caminho.exists() else {}
+        return json.loads(caminho.read_text(encoding="utf-8")) if caminho.exists() else {}
     except (OSError, ValueError):
-        ultimos = {}
-    ultimo = ultimos.get(dag)                            # None = esta DAG nunca avisou
-    if ultimo is not None and agora - ultimo < cfg["intervalo_s"]:
-        return False
+        return {}
+
+
+def _pode_enviar(dag, cfg, agora):
+    """True se esta DAG nao avisou dentro do intervalo. So consulta: o envio e registrado depois, se der certo."""
+    ultimo = _ler_estado(cfg).get(dag)                   # None = esta DAG nunca avisou
+    return ultimo is None or agora - ultimo >= cfg["intervalo_s"]
+
+
+def _registrar_envio(dag, cfg, agora):
+    """Grava o horario do aviso enviado. Chamado so depois do envio: um SMTP que falhou nao bloqueia o proximo aviso."""
+    caminho = Path(cfg["estado"])
+    ultimos = _ler_estado(cfg)
     ultimos[dag] = agora
     try:
         caminho.parent.mkdir(parents=True, exist_ok=True)
         caminho.write_text(json.dumps(ultimos), encoding="utf-8")
     except OSError:
         LOG.warning("nao foi possivel gravar o estado dos avisos em %s", caminho)
-    return True
 
 
 def _enviar_smtp(cfg, assunto, corpo):
@@ -99,9 +107,12 @@ def notificar_falha(contexto, enviar=None, agora=None):
         LOG.error("%s | %s", assunto, corpo.replace("\n", " | "))
         if not email_ligado(cfg):
             return "sem_email"
-        if not _pode_enviar(descrever(contexto)["dag"], cfg, agora if agora is not None else time.time()):
+        dag = descrever(contexto)["dag"]
+        agora = agora if agora is not None else time.time()
+        if not _pode_enviar(dag, cfg, agora):
             return "limitado"
         (enviar or (lambda a, c: _enviar_smtp(cfg, a, c)))(assunto, corpo)
+        _registrar_envio(dag, cfg, agora)
         return "enviado"
     except Exception:                                    # nunca esconder a falha original
         LOG.exception("falha ao avisar sobre a falha da DAG")

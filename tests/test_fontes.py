@@ -245,5 +245,12 @@ class BancoTest(unittest.TestCase):
             self.assertIsNone(re.search(r"%(?!\(\w+\)s|s|%)", sql), sql[:60])
 
 
+
+class DagsMonitoradasTest(unittest.TestCase):
+    def test_painel_monitora_todas_as_dags_do_pipeline(self):
+        pasta = Path(__file__).resolve().parents[1] / "dags"
+        do_pipeline = {p.stem for p in pasta.glob("pluvia_*.py")} - {"pluvia_saude"}     # saude e infraestrutura, fora do painel
+        self.assertEqual(set(fontes.DAGS), do_pipeline)
+
 if __name__ == "__main__":
     unittest.main()
