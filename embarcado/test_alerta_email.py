@@ -35,6 +35,19 @@ class AlertaEmailTest(unittest.TestCase):
         self.assertEqual(nivel_risco(5, 30)[0], 3)
         self.assertEqual(nivel_risco(200, 30)[1], 0.0)
 
+    def test_altura_cadastrada_do_sensor_substitui_a_do_ambiente(self):
+        alerta, enviados, _ = criar()                       # altura do ambiente: 30 cm
+        for _ in range(2):
+            alerta.processar("sensor01", 20, altura_cm=50)  # 30 cm de 50 cm = 60%: Alerta (com 30 cm seriam 33%)
+        self.assertEqual(len(enviados), 1)
+        self.assertIn("60% da altura de 50 cm", enviados[0][1])
+
+    def test_altura_invalida_usa_a_do_ambiente(self):
+        alerta, enviados, _ = criar()
+        for _ in range(2):
+            alerta.processar("sensor01", 5, altura_cm=0)
+        self.assertIn("da altura de 30 cm", enviados[0][1])
+
     def test_sem_configuracao_fica_desligado(self):
         alerta, enviados, _ = criar(senha=None)
         self.assertFalse(alerta.ativo)

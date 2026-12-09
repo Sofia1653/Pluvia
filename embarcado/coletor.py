@@ -2,6 +2,7 @@
 import logging
 import math
 import os
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -30,6 +31,30 @@ def _altura_padrao_cm():
     except (KeyError, ValueError):
         return None
     return altura if altura > 0 else None
+
+
+# Alturas cadastradas em `sensores`, para o alerta por e-mail usar a mesma altura do banco e da API. O alerta roda antes
+# do banco (ver on_message), entao a tabela e lida no maximo a cada ALTURAS_TTL_S e, se o banco cair, vale a ultima lida.
+ALTURAS_TTL_S = 300
+_alturas = {"por_id": {}, "por_alias": {}, "lido_em": None}
+
+
+def altura_do_sensor(sensor_id, agora=None):
+    """Altura de montagem cadastrada do sensor (pelo sensor_id ou pelo alias do topico), ou None se nao houver."""
+    agora = time.monotonic() if agora is None else agora
+    if _alturas["lido_em"] is None or agora - _alturas["lido_em"] >= ALTURAS_TTL_S:
+        _alturas["lido_em"] = agora                      # mesmo se falhar: nao tentar o banco a cada leitura
+        try:
+            with psycopg.connect(DB_URL, connect_timeout=3) as conn:
+                linhas = conn.execute(
+                    "SELECT sensor_id, alias_topico, altura_montagem_cm FROM sensores WHERE altura_montagem_cm > 0"
+                ).fetchall()
+            _alturas["por_id"] = {s: a for s, _, a in linhas}
+            _alturas["por_alias"] = {al: a for _, al, a in linhas if al}
+        except psycopg.Error as erro:
+            logging.warning("Nao foi possivel ler as alturas dos sensores (vale a ultima lida): %s", erro)
+    altura = _alturas["por_id"].get(sensor_id, _alturas["por_alias"].get(sensor_id))
+    return float(altura) if altura is not None else None
 
 
 # O JSON usa PLUVIA_01 e o topico usa sensor01: a tabela `sensores` casa os dois (sensor_id ou alias_topico)
@@ -100,7 +125,8 @@ def on_message(client, userdata, msg):
         return
 
     # O alerta vem antes do banco: se o PostgreSQL cair, o aviso por e-mail continua saindo.
-    ALERTA.processar(sensor_id, distancia)
+    if ALERTA.ativo:
+        ALERTA.processar(sensor_id, distancia, altura_do_sensor(sensor_id))
 
     try:
         with psycopg.connect(DB_URL, connect_timeout=3) as conn:

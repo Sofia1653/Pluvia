@@ -63,11 +63,13 @@ class AlertaEmail:
             link_dashboard=os.environ.get("PLUVIA_DASHBOARD_URL", ""),
         )
 
-    def processar(self, sensor_id, distancia_cm):
-        """Avalia uma leitura valida e envia e-mail quando o nivel sobe ou volta ao normal."""
+    def processar(self, sensor_id, distancia_cm, altura_cm=None):
+        """Avalia uma leitura valida e envia e-mail quando o nivel sobe ou volta ao normal.
+        `altura_cm` e a altura cadastrada do sensor (tabela sensores); sem ela vale a do ambiente (PLUVIA_ALTURA_CM)."""
         if not self.ativo:
             return
-        nivel, nivel_cm, pct = nivel_risco(distancia_cm, self.altura_cm)
+        altura = altura_cm if altura_cm and altura_cm > 0 else self.altura_cm
+        nivel, nivel_cm, pct = nivel_risco(distancia_cm, altura)
         avisado = self._avisado.get(sensor_id, 0)
 
         if nivel < self.nivel_minimo:
@@ -78,7 +80,7 @@ class AlertaEmail:
             if avisado and self._abaixo[sensor_id] >= self.confirmacoes_normal:
                 self._avisado[sensor_id] = 0
                 self._ultimo_envio.pop(sensor_id, None)
-                self.enviar(*self._mensagem(sensor_id, nivel, nivel_cm, pct, normalizou=True))
+                self.enviar(*self._mensagem(sensor_id, nivel, nivel_cm, pct, altura, normalizou=True))
             return
 
         self._abaixo[sensor_id] = 0
@@ -92,9 +94,9 @@ class AlertaEmail:
         if nivel > avisado or repetir:
             self._avisado[sensor_id] = max(nivel, avisado)
             self._ultimo_envio[sensor_id] = agora
-            self.enviar(*self._mensagem(sensor_id, nivel, nivel_cm, pct))
+            self.enviar(*self._mensagem(sensor_id, nivel, nivel_cm, pct, altura))
 
-    def _mensagem(self, sensor_id, nivel, nivel_cm, pct, normalizou=False):
+    def _mensagem(self, sensor_id, nivel, nivel_cm, pct, altura_cm, normalizou=False):
         horario = datetime.now().strftime("%d/%m/%Y %H:%M:%S")
         if normalizou:
             assunto = f"[PLUVIA] {sensor_id}: nível voltou para {NOMES_NIVEL[nivel]}"
@@ -104,7 +106,7 @@ class AlertaEmail:
             abertura = f"O ponto {sensor_id} entrou na faixa {NOMES_NIVEL[nivel]}."
         corpo = (
             f"{abertura}\n\n"
-            f"Nível da água: {nivel_cm:.1f} cm ({pct:.0f}% da altura de {self.altura_cm:.0f} cm)\n"
+            f"Nível da água: {nivel_cm:.1f} cm ({pct:.0f}% da altura de {altura_cm:.0f} cm)\n"
             f"Situação: {NOMES_NIVEL[nivel]}\n"
             f"Horário da leitura: {horario}\n"
         )

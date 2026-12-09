@@ -37,6 +37,9 @@ TOPICO_ENTRADA = "pluvia/modelo/entrada"
 TOPICO_SAIDA = "pluvia/modelo/saida"
 CSV_PADRAO = Path(__file__).resolve().parent.parent / "csv" / "dataset_ml_bairro_dia_completo.csv"
 LIMITE_LOTE = 500                      # igual a LIMITE_LOTE de applications/api/main.py
+# id fixo + sessao persistente: o broker guarda os lotes (QoS 1) que chegam enquanto a ponte reinicia e os entrega quando
+# ela volta. Rode uma ponte so: duas com o mesmo id derrubam uma a outra.
+ID_PONTE = os.environ.get("PLUVIA_ID_PONTE", "pluvia-ponte-modelo")
 ROTULO = "alagou_estrito"
 NOMES_NIVEL = ("Normal", "Atencao", "Alerta", "Critico")
 TEXTO = {"bairro", "data"}             # o resto do CSV e numerico (ou vazio = ausente)
@@ -135,6 +138,10 @@ def processar_lote(payload, prever):
         return {"lote_id": lote_id, "erro": f"{erro.__class__.__name__}: {erro}"}
 
 
+def criar_cliente_ponte(client_id=ID_PONTE):
+    return mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=client_id, clean_session=False)
+
+
 def rodar_ponte(args):
     def on_connect(client, userdata, flags, reason_code, properties):
         if reason_code != 0:
@@ -149,7 +156,7 @@ def rodar_ponte(args):
     def on_message(client, userdata, msg):
         pendentes.put(msg.payload)
 
-    client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
+    client = criar_cliente_ponte()
     client.on_connect = on_connect
     client.on_message = on_message
     client.reconnect_delay_set(min_delay=1, max_delay=30)

@@ -482,11 +482,13 @@ def secao_integracao(conn, agora, hoje, altura, limites, limites_validos):
     foto = (fontes.fotos_do_sensor(conn, sensor, 1) or [None])[0]
     nivel_foto = nivel_da_foto(foto, agora)
 
-    cenario_escolhido = (st.session_state.get("execucao_previsao") or ("real", None))[0]
+    cenario_escolhido, modelo_escolhido = st.session_state.get("execucao_previsao") or ("real", None)
     risco = None
     if bairro:
         try:
-            risco = fontes.risco_do_ponto(bairro, hoje, cenario_escolhido)
+            # o mesmo modelo da aba de risco: sem isso, um disparo manual do modelo A trocaria o card ate a proxima execucao
+            risco = fontes.risco_do_ponto(bairro, hoje, cenario_escolhido,
+                                          None if modelo_escolhido is None else cenario_do_modelo(modelo_escolhido))
         except fontes.FonteIndisponivel as erro:
             _aviso_fonte("A API de risco", erro)
     nivel_modelo = None if risco is None else risco["nivel_modelo"]
