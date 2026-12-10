@@ -8,7 +8,7 @@ from datetime import datetime, timedelta, timezone
 import chuva
 import mare
 
-FONTE_ID = "F18"                                      # Open-Meteo; acrescentar em csv/fontes_de_dados.csv
+FONTE_ID = "F18"                                      # Open-Meteo; descrita em csv/fontes_de_dados.csv
 
 SQL_FONTE = """
     INSERT INTO fontes (fonte_id, nome, orgao, url, licenca, qualidade, coletado_em)
