@@ -10,7 +10,7 @@ INSTRUCOES = ("FROM", "RUN", "COPY", "ADD", "ENV", "ARG", "CMD", "EXPOSE", "WORK
 # imagem -> (Dockerfile, [scripts da imagem], [pastas onde ficam os modulos locais])
 IMAGENS = {
     "dashboard": ("applications/dashboard/Dockerfile", ["applications/dashboard/app.py"], ["applications/dashboard", "src"]),
-    "api": ("applications/api/Dockerfile", ["applications/api/main.py"], ["applications/api", "src", "applications/dashboard"]),
+    "api": ("applications/api/Dockerfile", ["applications/api/main.py", "applications/api/painel.py"], ["applications/api", "src", "applications/dashboard"]),
     "coletor": ("embarcado/Dockerfile", ["embarcado/coletor.py", "embarcado/simulador.py"], ["embarcado"]),
 }
 

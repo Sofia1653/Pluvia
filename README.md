@@ -6,7 +6,7 @@ Tema: **Ciências, vida e ambiente**.
 O PLUVIA monitora pontos críticos de alagamento no Recife. Uma ESP32-CAM com sensor ultrassônico HC-SR04
 mede a distância até a superfície da água e fotografa o ponto. Os dados vão por Wi-Fi e MQTT até um broker
 Mosquitto. Um coletor Python valida e grava as leituras no PostgreSQL e as fotos em disco e manda um alerta por
-e-mail quando o nível da água sobe, e um dashboard Streamlit mostra o nível em tempo real. O modelo de risco por bairro (chuva, maré e histórico) fica
+e-mail quando o nível da água sobe, e um painel web (HTML, CSS e JavaScript, servido pela API) mostra o nível em tempo real. O modelo de risco por bairro (chuva, maré e histórico) fica
 em [pluvia-ml](https://github.com/ninahffbs/pluvia-ml). Neste repositório, o pipeline de ML (DAGs do Airflow, MLflow e API) calcula o risco de hoje por bairro e o combina com o sensor e a foto no `/risco` (`src/fusao.py`).
 
 - **Relatório técnico (CSBC):** [`docs/Projeto_Embarcados_Grupo2.pdf`](docs/Projeto_Embarcados_Grupo2.pdf)
@@ -25,7 +25,8 @@ O diagrama acima mostra o sistema completo (sensor, coleta, dados, Airflow, mode
 ├── docs/                  # Relatório em PDF (CSBC), guia de montagem, arquitetura
 ├── applications/
 │   ├── api/               # API FastAPI (leituras, risco com fusão, previsão em lote, métricas e imagens)
-│   └── dashboard/         # Dashboard Streamlit (ponto monitorado, risco por bairro, modelo e sistema)
+│   └── dashboard/         # versão antiga em Streamlit (fora do Compose; só o classificador é usado pela API)
+├── frontend/              # painel web em HTML, CSS e JS puros (ponto monitorado, risco por bairro, modelo e sistema)
 ├── esp32-esp8266/         # Firmware da ESP32-CAM (PlatformIO, tarefas FreeRTOS)
 ├── schematics/            # Esquemático das ligações (PNG e SVG)
 ├── embarcado/             # Coletor MQTT, simulador da placa, testes e Mosquitto
@@ -33,7 +34,7 @@ O diagrama acima mostra o sistema completo (sensor, coleta, dados, Airflow, mode
 ├── dags/                  # DAGs do Airflow (ingestão, clima, inferência)
 ├── notebooks/, reports/   # Experimentos de ML e prints do MLflow
 ├── schema.sql, migrations/# Estrutura do banco PostgreSQL
-└── docker-compose.yml     # Mosquitto, PostgreSQL, coletor, API, dashboard, MLflow, Airflow
+└── docker-compose.yml     # Mosquitto, PostgreSQL, coletor, API (que serve o painel), MLflow, Airflow
 ```
 
 Mais detalhes em [`docs/estrutura.md`](docs/estrutura.md) e [`INTEGRACAO.md`](INTEGRACAO.md).
@@ -71,10 +72,10 @@ GPIO14 e GPIO15 são compartilhados com o microSD: opere **sem cartão** inserid
 
 ```bash
 cp .env.example .env              # troque as senhas
-docker compose up -d mosquitto postgres coletor dashboard
+docker compose up -d mosquitto postgres coletor api
 ```
 
-O dashboard fica em http://localhost:8501. No Windows, libere a porta 1883 no firewall (comando no guia).
+O painel web fica em http://localhost:8000 (também em http://localhost:8501). No Windows, libere a porta 1883 no firewall (comando no guia).
 Para subir tudo, inclusive API (porta 8000), MLflow (5000) e Airflow (8080): `docker compose up -d`.
 
 ### 3. Pipeline de ML (previsão de risco por bairro)
@@ -97,8 +98,7 @@ O funcionamento completo (tabelas, DAGs, regras de nível, validação cruzada, 
 pip install -r requirements.txt
 export PLUVIA_DB_URL=postgresql://pluvia:SENHA@localhost:5432/pluvia
 python embarcado/coletor.py                         # PLUVIA_BROKER define o IP do broker
-pip install -r applications/dashboard/requirements.txt
-streamlit run applications/dashboard/app.py
+# o painel é servido pela API: uvicorn api.main:app (dentro de applications/), em http://localhost:8000
 ```
 
 ### 5. Simulador (plano B sem hardware)
@@ -140,7 +140,7 @@ O nível da água é `nivel_agua_cm = PLUVIA_ALTURA_CM - distancia_cm`.
 
 ```bash
 python -m unittest embarcado.test_coletor embarcado.test_alerta_email embarcado.test_simulador -v
-python -m unittest discover -s tests -v       # alerta, modelo, ingestão, clima, inferência, fusão, dashboard
+python -m unittest discover -s tests -v       # alerta, modelo, ingestão, clima, inferência, fusão, painel
 python -m pytest applications/api/test_api.py -q   # API (precisa do Compose no ar: banco, MLflow e modelo)
 ```
 

@@ -3,7 +3,8 @@
 - `esp32-esp8266/`: firmware da ESP32-CAM (PlatformIO) e exemplo de credenciais.
 - `embarcado/`: coletor MQTT, simulador, testes e documentação embarcada.
 - `applications/api/`: API FastAPI para leituras, risco e imagens.
-- `applications/dashboard/`: dashboard Streamlit integrado ao banco.
+- `frontend/`: painel web (HTML, CSS e JavaScript puros, sem build), servido pela API; rotas `/painel/*` em `applications/api/painel.py`.
+- `applications/dashboard/`: versão antiga do painel em Streamlit, fora do Compose; a API ainda usa `classificador.py`.
 - `schematics/`: esquemático das ligações.
 - `docs/`: relatório técnico (CSBC), guia de montagem, arquiteturas (`arquitetura_integrada.png` e a só embarcada) e [`pipeline.md`](pipeline.md).
 - `src/`: preparação, modelo e regras de alerta.

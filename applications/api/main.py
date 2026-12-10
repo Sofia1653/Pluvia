@@ -20,7 +20,9 @@ import psycopg
 from psycopg.rows import dict_row
 from mlflow.tracking import MlflowClient
 from fastapi import FastAPI, HTTPException, Query, UploadFile, File
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, ConfigDict
 from PIL import Image, UnidentifiedImageError
 from classificador import classificar
@@ -52,6 +54,12 @@ app = FastAPI(
     version="1.0.0",
     description="Monitoramento de sensores, previsao de risco de alagamento e classificacao de imagens."
 )
+
+# Front-end servido de outra origem (por exemplo, um servidor estatico em outra porta) precisa estar nesta lista.
+# O front-end que a propria API serve em / usa a mesma origem e nao precisa de CORS.
+_ORIGENS = [o.strip() for o in os.environ.get("PLUVIA_CORS_ORIGINS", "").split(",") if o.strip()]
+if _ORIGENS:
+    app.add_middleware(CORSMiddleware, allow_origins=_ORIGENS, allow_methods=["GET", "POST"], allow_headers=["*"])
 
 
 class Saude(BaseModel):
@@ -674,3 +682,16 @@ def imagem(arquivo: UploadFile = File(...)):
             status_code=500,
             detail="Erro na classificacao da imagem"
         )
+
+
+# --------------------------------------------------------------------------- front-end web
+# Os endpoints do painel (/painel/...) e, por ultimo, a pasta frontend/ na raiz: as rotas acima (/docs, /saude, /risco...) vem antes,
+# entao o site estatico so responde ao que nenhuma rota da API reconhece.
+from api import painel  # noqa: E402  (depois das rotas: painel importa api.main de forma tardia)
+
+app.include_router(painel.router)
+
+FRONTEND_DIR = Path(os.environ.get("PLUVIA_FRONTEND_DIR", "/app/frontend"))
+
+if FRONTEND_DIR.is_dir():
+    app.mount("/", StaticFiles(directory=FRONTEND_DIR, html=True), name="frontend")
