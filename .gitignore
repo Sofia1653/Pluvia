@@ -33,6 +33,7 @@ modelos/
 
 # Dados em formatos comuns
 *.csv
+!csv/fontes_de_dados.csv
 *.parquet
 *.feather
 *.zip

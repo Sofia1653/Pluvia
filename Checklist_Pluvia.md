@@ -1,9 +1,9 @@
-Situação em 07/12/2026  
+Situação em 10/12/2026  
 
 - Fase 1 (núcleo de dados): concluída; falta demonstrar a publicação MQTT e a persistência (CC 1).  
-- Fase 2 (ML): quase concluída e com o modelo registrado no MLflow do Compose local; faltam a seção "Protocolo" do notebook e os prints no relatório.  
-- Fase 3 (integração): feita no código e verificada no Compose com o sensor simulado, de ponta a ponta: ingestão, clima, inferência, preparação com validação cruzada, aviso de falha das DAGs, `/risco` com fusão, dashboard (painel do Thiago preservado) e diagrama integrado. Falta o `docker compose up` completo numa máquina limpa, os prints do Airflow, a rodada com o ESP32 real, a calibração dos limiares e (opcional) o retreino.  
-- Fase 4 (documentação): o relatório de embarcados, as evidências de bancada, o README completo e as instruções de execução estão feitos (Beatriz e Sofia). Faltam o relatório SBC (AM), os integrantes com @ e o link do Sites no README e o diagrama com o pipeline integrado. Pelo grupo, o firmware ganhou tarefas FreeRTOS e LED indicador, e o coletor, o alerta por e-mail (ver `docs/pendencias_embarcados.md`). Os prazos de 03/12 já passaram; a Mostra TechDesign é em 12/12.  
+- Fase 2 (ML): concluída, com o modelo registrado no MLflow do Compose local, a seção "Protocolo" no notebook 02 e os prints no relatório de AM.  
+- Fase 3 (integração): feita no código e verificada no Compose com o sensor simulado, de ponta a ponta: ingestão, clima, inferência, preparação com validação cruzada, aviso de falha das DAGs, `/risco` com fusão, dashboard (painel do Thiago preservado) e diagrama integrado. Falta o `docker compose up` completo numa máquina limpa, a rodada com o ESP32 real, a calibração dos limiares e (opcional) o retreino.  
+- Fase 4 (documentação): o relatório de embarcados, as evidências de bancada, o README completo e as instruções de execução estão feitos (Beatriz e Sofia). Os dois relatórios estão no template oficial da SBC (Embarcados em `docs/`, AM em `reports/`) e os diagramas estão atualizados. Faltam os integrantes com @ e o link do Sites no README. Pelo grupo, o firmware ganhou tarefas FreeRTOS e LED indicador, e o coletor, o alerta por e-mail (ver `docs/pendencias_embarcados.md`). Os prazos de 03/12 já passaram; a Mostra TechDesign é em 12/12.  
 - Legenda: [x] feito e verificado · [~] parcial, ou implementado e testado mas ainda não executado ponta a ponta · [ ] pendente.  
 
 Fase 1 — Núcleo de dados e infraestrutura (integração, parte 1\)
@@ -24,8 +24,7 @@ Dados e EDA (15%)
 - [x]  ~~No mínimo 5 visualizações, cada uma com um parágrafo de interpretação ("o que mostra" e "o que isso significa para o modelo"). Sugestão: taxa de alagamento por faixa de chuva; ocorrências por mês ou ano; alagamentos por bairro; ausentes por coluna; correlação entre variáveis de chuva e maré; distribuição do nível do sensor.~~  
 - [x] ~~Preparação reproduzível: a função de limpeza é a mesma no notebook e na DAG do Airflow, importada de src/, para não divergir.~~ Todas as DAGs importam de `src/` (chuva, maré, fusão, campo, validação). A limpeza, a normalização e o encoding do modelo (`src/preparacao.py`) rodam dentro do `ModeloRisco`, o mesmo no notebook, na API e na inferência.  
 - [x] ~~Métricas e protocolo (definir ANTES de treinar, a especificação pede "métricas previamente definidas")~~  
-- [x]  ~~Escolher e justificar as métricas para evento raro: PR-AUC, recall nos top 1% e F1 da~~   
-- [ ] classe positiva, não acurácia. Escrever isso numa seção "Protocolo" do notebook.
+- [x]  ~~Escolher e justificar as métricas para evento raro: PR-AUC, recall nos top 1% e F1 da classe positiva, não acurácia. Escrever isso numa seção "Protocolo" do notebook.~~ Seção "1. Protocolo de avaliação" do notebook 02.
 
 Baseline e comparação (30%)
 
@@ -56,7 +55,7 @@ MLflow (CC 3, 4, 5\)
 - [x]  ~~Registrar o modelo final no Model Registry (ex.: pluvia-risco, estágio Production) para a API carregar por nome.~~ Regenerado no Compose local em 03/12 (notebooks 01 e 02, semente fixa): `risco_alagamento` e `risco_alagamento_cenario_B`, alias `campeao`. O volume do MLflow não vai para o Git: cada máquina precisa rodar os notebooks (~40 min).  
 - [x]  ~~Prints da interface do MLflow comparando runs, para o relatório.~~
 
-\>\>\>\>\> prints estão no repositório, falta colocar no relatório
+Prints em `reports/prints_mlflow/`, usados no relatório de AM.
 
 Fase 3 — Pipeline e integração (parte 2\)  
 Depende das Fases 1 e 2\.
@@ -94,11 +93,11 @@ Ingestão:
   Operação e demonstração  
 - [x] ~~\[Obrigatório\] Agendamento, retentativas e alertas de falha configurados.~~ Agendamento e retentativas (3, com espera crescente) nas DAGs; aviso de falha por e-mail (`src/alertas_dag.py`, no máximo 1 por DAG por hora) com as mesmas variáveis `ALERTA_EMAIL_*` do coletor. Testado com SMTP simulado; o envio real depende de configurar o e-mail no `.env`.  
 - [x] ~~\[Obrigatório\] Testar a DAG com dados novos chegando do ESP32 (ou do simulador com `--variar`) durante a demonstração.~~ Verificado com o simulador (publicação → MQTT → banco → DAG → API → dashboard). Falta repetir com o ESP32 real.  
-- [ ] \[Obrigatório\] Prints da interface do Airflow com as DAGs executadas, para o relatório e a apresentação.
+- [x] ~~\[Obrigatório\] Prints da interface do Airflow com as DAGs executadas, para o relatório e a apresentação.~~ Em `reports/prints_airflow/`, usados no relatório de AM.
 
       API 
 
-- [ ]  API de inferência (FastAPI) em applications/api/:  
+- [x]  ~~API de inferência (FastAPI) em applications/api/:~~  
 - [x]  ~~Carrega o modelo do Model Registry do MLflow pelo nome, sem caminho de arquivo fixo.~~  
 - [x] ~~POST /risco (bairro, data): busca a leitura do sensor no banco e devolve probabilidade, nível 0–3, nível medido e versão do modelo usada.~~ Aceita a data de hoje (lê `previsoes`) e devolve `nivel_modelo`, `nivel_sensor`, `nivel_foto`, `nivel_final`, `origens_final`, `sensor_status` e a versão; leitura com mais de 10 min não conta. Verificado ao vivo e com 22 testes.  
 - [x] ~~`POST /previsao/lote` (usado pela DAG de inferência) e `GET /metricas` com as métricas sem o prefixo de cenário (`pr_auc`, não `A_pr_auc`).~~ Verificados no Compose.  
@@ -143,10 +142,10 @@ Fase 4 — Documentação e relatórios (começar a escrever na Fase 4; fechar a
 - [x]  ~~Instruções detalhadas de compilar e executar: pré-requisitos, cp .env.example .env, docker compose up, endereços de cada serviço (dashboard, Airflow, MLflow, API /docs), como gravar o firmware e como rodar o simulador.~~  
 - [x]  ~~Requisitos de hardware e lista do kit; tabela de tópicos MQTT (já existe, manter atualizada com a câmera).~~  
 - [x] ~~Atualizar docs/arquitetura\_pluvia.png e o esquemático para incluir banco, Airflow, MLflow e API, e a câmera, se ainda não constar.~~ Novo `docs/arquitetura_integrada.png` e `.svg` (gerados por `docs/gerar_arquitetura_integrada.py`) com sensor, coleta, banco, as 4 DAGs, MLflow, API e dashboard; o README o mostra. O diagrama só embarcado da Beatriz foi mantido porque o relatório dela o usa. O esquemático das ligações não mudou (sem hardware novo).  
-- [ ]  Relatório SBC (AM) em reports/, no template sem alterar margens, fonte ou colunas (fora do formato \= nota 0 em Comunicação). Seções: resumo, introdução, trabalhos relacionados, dados e EDA, metodologia (validação e métricas), modelagem e resultados, MLOps e arquitetura, resultados da integração, limitações e conclusão. Incluir limitações, entre elas que o dataset histórico (2014–2021) não tem nível medido, que a classificação de imagem é zero-shot ou treinada com poucas fotos, e como trabalho futuro validar o risco previsto contra o sensor.  
-- [~]  Relatório CSBC/ABNT2 (Embarcados) em docs/, como Projeto\_Embarcados\_GrupoX.pdf: introdução, metodologia, resultados, códigos em apêndice. Conteúdo: hardware e ligações, firmware, fluxo MQTT, testes de bancada, problemas encontrados (brownout, SD e IO14/15) e dashboard. `docs/Projeto_Embarcados_Grupo2.pdf` (e HTML) entregue pela Sofia e pela Beatriz, com evidências em `docs/evidencias/`. A nota deles em `docs/pendencias_embarcados.md` diz que é uma versão própria e não o template oficial: conferir contra o template.  
-- [~]  Referências (artigos, dados da Prefeitura/APAC/Defesa Civil) nos dois relatórios, e a fonte de cada base em csv/fontes\_de\_dados.csv. O relatório de embarcados tem referências. Faltam as do relatório SBC (AM) e acrescentar a fonte F18 (Open-Meteo) em `csv/fontes_de_dados.csv`.  
-- [~]  Declaração de uso de IA no relatório do Embarcados, no texto exato do PDF (IA só para revisão de texto). Os dois relatórios são PDFs separados. O relatório tem a declaração, citando ChatGPT e Claude. Conferir se o texto é exatamente o do PDF da disciplina e se o uso declarado bate com a regra (só revisão de texto).  
+- [x]  ~~Relatório SBC (AM) em reports/, no template sem alterar margens, fonte ou colunas (fora do formato \= nota 0 em Comunicação). Seções: resumo, introdução, trabalhos relacionados, dados e EDA, metodologia (validação e métricas), modelagem e resultados, MLOps e arquitetura, resultados da integração, limitações e conclusão. Incluir limitações, entre elas que o dataset histórico (2014–2021) não tem nível medido, que a classificação de imagem é zero-shot ou treinada com poucas fotos, e como trabalho futuro validar o risco previsto contra o sensor.~~ `reports/Relatorio_AM_Grupo2.pdf` (16 páginas), com os fontes LaTeX em `reports/relatorio_sbc/`. Falta o grupo conferir números e referências.  
+- [x]  ~~Relatório CSBC/ABNT2 (Embarcados) em docs/, como Projeto\_Embarcados\_GrupoX.pdf: introdução, metodologia, resultados, códigos em apêndice. Conteúdo: hardware e ligações, firmware, fluxo MQTT, testes de bancada, problemas encontrados (brownout, SD e IO14/15) e dashboard. `docs/Projeto_Embarcados_Grupo2.pdf` (e HTML) entregue pela Sofia e pela Beatriz, com evidências em `docs/evidencias/`. A nota deles em `docs/pendencias_embarcados.md` diz que é uma versão própria e não o template oficial: conferir contra o template.~~ Refeito no template oficial da SBC (fontes em `docs/relatorio_sbc/`), com o diagrama, o dashboard, a altura de montagem e a tabela de testes atualizados.  
+- [x]  ~~Referências (artigos, dados da Prefeitura/APAC/Defesa Civil) nos dois relatórios, e a fonte de cada base em csv/fontes\_de\_dados.csv.~~ Os dois relatórios têm referências. `csv/fontes_de_dados.csv` foi restaurado (tinha sido apagado no commit de integração de 16/11), com a F18 (Open-Meteo) e a F16 (sensor) atualizada.  
+- [x]  ~~Declaração de uso de IA no relatório do Embarcados, no texto exato do PDF (IA só para revisão de texto). Os dois relatórios são PDFs separados. O relatório tem a declaração, citando ChatGPT e Claude. Conferir se o texto é exatamente o do PDF da disciplina e se o uso declarado bate com a regra (só revisão de texto).~~ Os dois relatórios têm a mesma declaração (ChatGPT e Claude); o grupo confirmou que a disciplina permite o uso.  
 - [~]  Conferir a estrutura de pastas final: a estrutura está documentada em `docs/estrutura.md`, mas ainda faltam relatórios e alguns artefatos finais.  
 - [x] ~~Conferir se há commits de vários integrantes.~~ Seis autores com commit (Sofia, Gabrielle, Beatriz, Maria Cláudia, Nina e Thiago); o README lista sete integrantes: conferir quem falta.  
 

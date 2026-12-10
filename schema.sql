@@ -8,7 +8,7 @@ CREATE EXTENSION IF NOT EXISTS postgis;
 
 -- ---------------------------------------------------------------- metadados
 CREATE TABLE fontes (
-  fonte_id      text PRIMARY KEY,                  -- F01..F17 (ver fontes_de_dados.csv)
+  fonte_id      text PRIMARY KEY,                  -- F01..F18 (ver csv/fontes_de_dados.csv)
   nome          text NOT NULL,
   orgao         text,
   url           text,

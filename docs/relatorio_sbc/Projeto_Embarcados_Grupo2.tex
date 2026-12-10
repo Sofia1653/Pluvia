@@ -64,8 +64,8 @@ ocorrências da Defesa Civil.
 A parte embarcada, objeto deste artigo, é responsável por produzir sinais confiáveis no ponto de medição, com
 baixo custo e comunicação sem fio. Seu objetivo é medir a distância entre o sensor e a superfície da água, transmitir
 o dado em formato estruturado e enviar uma fotografia do ponto. A distância é convertida em nível de água pela
-expressão \texttt{nivel\_agua\_cm = altura\_montagem\_cm - distancia\_cm}, em que a altura de montagem é configurada
-no dashboard.
+expressão \texttt{nivel\_agua\_cm = altura\_montagem\_cm - distancia\_cm}, em que a altura de montagem é cadastrada
+por sensor na tabela \texttt{sensores} ou, na falta dela, definida na variável \texttt{PLUVIA\_ALTURA\_CM} do coletor.
 
 O restante do artigo está organizado da seguinte forma: a Seção~\ref{sec:metodologia} descreve a metodologia, com hardware, firmware,
 comunicação, persistência e dashboard; a Seção~\ref{sec:resultados} apresenta os resultados dos testes; a Seção~\ref{sec:limitacoes} discute limitações; e
@@ -195,11 +195,13 @@ credenciais ficam no arquivo \texttt{.env}, fora do repositório; sem elas, o al
 
 \subsection{Dashboard}
 
-O dashboard (\texttt{applications/dashboard/app.py}) foi feito com Streamlit e consulta diretamente o
-PostgreSQL. A área de monitoramento é atualizada a cada 5~s e mostra a última leitura, o nível da água calculado a
+O dashboard (\texttt{applications/dashboard/app.py}) foi feito com Streamlit e tem quatro abas: ponto monitorado,
+risco por bairro, modelo e sistema. As leituras e as fotos vêm do PostgreSQL; o risco previsto e o nível final, que
+combina modelo, sensor e foto, vêm da API (\texttt{POST /risco}); a aba de sistema verifica banco, broker, coletor,
+API, MLflow e Airflow. A área de monitoramento é atualizada a cada 5~s e mostra a última leitura, o nível da água calculado a
 partir da altura de montagem, o status em quatro níveis (normal, atenção, alerta e crítico), o gráfico do nível ao
-longo do tempo e a última foto do ponto. A altura de montagem e os limites dos níveis, em porcentagem dessa altura, são configurados na barra
-lateral. Após 10 minutos sem leitura, o painel avisa que o sensor está sem dados recentes. Opcionalmente, as fotos
+longo do tempo e a última foto do ponto. A barra lateral permite ajustar a altura de montagem e os limites dos níveis, em porcentagem dessa altura, para a
+visualização; o coletor, o alerta por e-mail e a API usam a altura cadastrada do sensor. Após 10 minutos sem leitura, o painel avisa que o sensor está sem dados recentes. Opcionalmente, as fotos
 podem ser classificadas por um modelo de visão (CLIP, \textit{zero-shot}) como normal, água acumulada ou lixo.
 
 \section{Resultados}\label{sec:resultados}
@@ -310,11 +312,13 @@ está definida.
 \hline
 \textbf{Arquivo} & \textbf{O que verifica} & \textbf{Resultado} \\
 \hline
-\arq{embarcado/ test\_coletor.py} & Reconexão e reassinatura; payloads inválidos (JSON vazio, lista, bytes inválidos, NaN, booleano); imagem não JPEG e tópico inválido; falha do banco sem interromper as próximas mensagens & 5 testes, todos passam \\
-\arq{embarcado/ test\_alerta\_email.py} & Mesma regra de nível do dashboard; alerta desligado sem credenciais; leitura isolada não dispara; um e-mail por faixa e aviso de normalização; repetição após o intervalo; sensores independentes; STARTTLS e login; falha de SMTP sem exceção; leitura oscilante não gera e-mails alternados & 9 testes, todos passam \\
+\arq{embarcado/ test\_coletor.py} & Reconexão e reassinatura; payloads inválidos (JSON vazio, lista, bytes inválidos, NaN, booleano); imagem não JPEG e tópico inválido; falha do banco sem interromper as próximas mensagens; altura cadastrada do sensor; registro da foto no banco & 11 testes, todos passam \\
+\arq{embarcado/ test\_alerta\_email.py} & Mesma regra de nível do dashboard; altura cadastrada do sensor no lugar da do ambiente; alerta desligado sem credenciais; leitura isolada não dispara; um e-mail por faixa e aviso de normalização; repetição após o intervalo; sensores independentes; STARTTLS e login; falha de SMTP sem exceção; leitura oscilante não gera e-mails alternados & 11 testes, todos passam \\
 \arq{embarcado/ test\_simulador.py} & Ciclo de variação da distância do simulador & 1 teste, passa \\
-\arq{test/ test\_dashboard.py} & Associação de câmera e foto recente; filtro por sensor; banco indisponível & 3 testes, todos passam \\
-\arq{tests/} & Regra de alerta combinada e modelo de risco & 12 testes, todos passam \\
+\arq{embarcado/ test\_csv\_mqtt\_} \arq{modelo.py} & Ponte CSV $\rightarrow$ MQTT $\rightarrow$ modelo: conversão e filtros do CSV, lotes, resposta com lote e data, erros sem derrubar a ponte & 9 testes, todos passam \\
+\arq{tests/ test\_dashboard.py} e \arq{tests/ test\_fontes.py} & Associação de câmera e foto recente; filtro por sensor; banco indisponível; acesso à API, ao MLflow, ao Airflow e ao broker com cache e mensagens de erro & 48 testes, todos passam \\
+\arq{tests/} (demais) & Fusão modelo, sensor e foto; modelo de risco; clima e maré; ingestão; inferência; validação com dados de campo & 113 testes, todos passam \\
+\arq{applications/ api/ test\_api.py} & Endpoints da API (precisa do Compose no ar) & 27 testes \\
 \hline
 \end{tabular}
 \end{table}
@@ -459,7 +463,9 @@ cp .env.example .env
 docker compose up -d mosquitto postgres coletor dashboard
 cd esp32-esp8266 && pio run -e esp32cam -t upload
 python -m unittest embarcado.test_coletor \
-    embarcado.test_alerta_email embarcado.test_simulador -v
+    embarcado.test_alerta_email embarcado.test_simulador \
+    embarcado.test_csv_mqtt_modelo -v
+python -m unittest discover -s tests -v
 \end{verbatim}
 }
 
