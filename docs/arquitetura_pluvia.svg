@@ -31,7 +31,7 @@
   <text x="120" y="337" class="txt">a cada 10 s</text>
   <rect x="40" y="185" width="160" height="70" class="caixa" rx="6" style="stroke-width:2.2"/>
   <text x="120" y="212" class="titulo">ESP32-CAM</text>
-  <text x="120" y="232" class="txt">firmware PlatformIO</text>
+  <text x="120" y="232" class="txt">PlatformIO · FreeRTOS</text>
   <text x="120" y="247" class="txt">leitura a cada 2 s</text>
   <path d="M120,165 L120,183" class="linha"/>
   <path d="M120,275 L120,257" class="linha"/>
@@ -64,8 +64,8 @@
 
   <rect x="750" y="105" width="200" height="70" class="caixa" rx="6"/>
   <text x="850" y="132" class="titulo">PostgreSQL</text>
-  <text x="850" y="152" class="txt">tabela leituras_sensor</text>
-  <text x="850" y="167" class="txt">porta 5432</text>
+  <text x="850" y="152" class="txt">leituras_sensor</text>
+  <text x="850" y="167" class="txt">fotos_sensor · porta 5432</text>
   <rect x="750" y="265" width="200" height="70" class="caixa" rx="6"/>
   <text x="850" y="292" class="titulo">Arquivos JPEG</text>
   <text x="850" y="312" class="txt">data/imagens/&lt;sensor&gt;/</text>
@@ -80,9 +80,10 @@
   <path d="M790,175 L790,200 Q790,210 780,210 L735,210 Q725,210 725,220 L725,370 Q725,380 715,380 L702,380" class="linha"/>
   <path d="M790,335 L790,400 Q790,410 780,410 L702,410" class="linha"/>
 
-  <rect x="290" y="360" width="170" height="70" class="caixa" rx="6" style="stroke-dasharray:5 3"/>
-  <text x="375" y="387" class="titulo">Modelo de risco</text>
-  <text x="375" y="407" class="txt">pluvia-ml · MLflow</text>
-  <text x="375" y="422" class="txt">combinação: src/alerta.py</text>
-  <text x="375" y="447" class="rot">separado do fluxo embarcado</text>
+  <rect x="290" y="360" width="170" height="70" class="caixa" rx="6"/>
+  <text x="375" y="387" class="titulo">API de risco</text>
+  <text x="375" y="407" class="txt">modelo do MLflow</text>
+  <text x="375" y="422" class="txt">fusão: src/fusao.py</text>
+  <text x="375" y="447" class="rot">sensor + foto + modelo (Airflow)</text>
+  <path d="M460,395 L508,395" class="linha"/>
 </svg>
