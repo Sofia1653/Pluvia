@@ -107,12 +107,21 @@ def _foto_dict(foto_id, ts, classe, confianca, agora):
 @router.get("/sensores", summary="Sensores que ja enviaram leituras")
 def listar_sensores():
     with banco() as conn:
-        ultimas = conn.execute("SELECT sensor_id, max(ts_utc) FROM leituras_sensor GROUP BY sensor_id ORDER BY sensor_id").fetchall()
-        meta = {s: (b, a) for s, b, a in conn.execute(
-            "SELECT s.sensor_id, u.nome_exibicao, s.altura_montagem_cm FROM sensores s LEFT JOIN unidades u ON u.unidade_id = s.unidade_id").fetchall()}
+        # Inclui pontos cadastrados mesmo antes da primeira leitura. Assim o painel consegue
+        # distinguir "sensor sem dados" de "sensor inexistente" e a demonstração não depende
+        # de uma mensagem MQTT já ter chegado ao banco.
+        ultimas = conn.execute(
+            "SELECT s.sensor_id, u.nome_exibicao, s.altura_montagem_cm, max(l.ts_utc) "
+            "FROM sensores s "
+            "LEFT JOIN unidades u ON u.unidade_id = s.unidade_id "
+            "LEFT JOIN leituras_sensor l ON l.sensor_id = s.sensor_id "
+            "GROUP BY s.sensor_id, u.nome_exibicao, s.altura_montagem_cm "
+            "ORDER BY s.sensor_id"
+        ).fetchall()
     agora = datetime.now(timezone.utc)
-    return [{"sensor_id": s, "bairro": meta.get(s, (None, None))[0], "altura_cm": meta.get(s, (None, None))[1],
-             "ultima_leitura": _iso(ts), "idade_s": int((agora - ts).total_seconds())} for s, ts in ultimas]
+    return [{"sensor_id": sensor_id, "bairro": bairro, "altura_cm": altura,
+             "ultima_leitura": _iso(ts), "idade_s": None if ts is None else max(0, int((agora - ts).total_seconds()))}
+            for sensor_id, bairro, altura, ts in ultimas]
 
 
 @router.get("/sensores/{sensor_id}", summary="Painel de um sensor: nivel, serie, foto, modelo e status integrado")
