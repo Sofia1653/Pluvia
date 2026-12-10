@@ -44,9 +44,11 @@ export function criarPonto(raiz, ctx) {
   const painelLocal = paineisLocal[1];
   if (tituloRelacao && quadroRelacao && painelLocal) {
     const relacaoSecao = h("details", { class: "secao-secundaria" }, h("summary", {}, "Como o status foi calculado"), quadroRelacao);
-    const localSecao = h("details", { class: "secao-secundaria" }, h("summary", {}, "Localização e fotos recentes"), painelLocal);
+    const localSecao = h("details", { class: "secao-secundaria" }, h("summary", {}, "Localização e fotos recentes"));
+
     tituloRelacao.replaceWith(relacaoSecao);
     painelLocal.replaceWith(localSecao);
+    localSecao.append(painelLocal);
   }
 
   const mapa = criarMapa(mapaEl);
