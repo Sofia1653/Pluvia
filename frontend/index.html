@@ -4,17 +4,17 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>PLUVIA — monitoramento de alagamentos</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E🌧️%3C/text%3E%3C/svg%3E">
+  <link rel="icon" type="image/jpeg" href="assets/logo-pluvia.jpeg">
   <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
-  <link rel="stylesheet" href="css/estilo.css">
+  <link rel="stylesheet" href="css/estilo-escuro.css">
 </head>
 <body>
   <a class="pular" href="#conteudo">Pular para o conteúdo</a>
 
   <header class="topo">
-    <div class="topo-marca">
-      <h1>🌧️ PLUVIA</h1>
-      <p>Monitoramento de pontos críticos de alagamento no Recife</p>
+    <div class="topo-contexto">
+      <strong>Painel operacional</strong>
+      <span>Dados do pipeline de monitoramento e previsão do Recife</span>
     </div>
     <div class="topo-acoes">
       <span id="atualizado" class="atualizado" aria-live="polite">Carregando…</span>
@@ -25,10 +25,14 @@
   </header>
 
   <nav class="abas" role="tablist" aria-label="Seções do painel">
-    <button role="tab" id="tab-ponto" data-aba="ponto" aria-controls="aba-ponto" aria-selected="true">📍 Ponto monitorado</button>
-    <button role="tab" id="tab-risco" data-aba="risco" aria-controls="aba-risco" aria-selected="false">🗺️ Risco por bairro</button>
-    <button role="tab" id="tab-modelo" data-aba="modelo" aria-controls="aba-modelo" aria-selected="false">📊 Modelo</button>
-    <button role="tab" id="tab-sistema" data-aba="sistema" aria-controls="aba-sistema" aria-selected="false">🩺 Sistema</button>
+    <div class="marca-sidebar">
+      <img src="assets/logo-pluvia.jpeg" alt="Logo PLUVIA">
+      <span>Prever · Monitorar · Alertar</span>
+    </div>
+    <button role="tab" id="tab-ponto" data-aba="ponto" aria-controls="aba-ponto" aria-selected="true">Ponto monitorado</button>
+    <button role="tab" id="tab-risco" data-aba="risco" aria-controls="aba-risco" aria-selected="false">Risco por bairro</button>
+    <button role="tab" id="tab-modelo" data-aba="modelo" aria-controls="aba-modelo" aria-selected="false">Métricas do modelo</button>
+    <button role="tab" id="tab-sistema" data-aba="sistema" aria-controls="aba-sistema" aria-selected="false">Saúde do sistema</button>
   </nav>
 
   <main id="conteudo">

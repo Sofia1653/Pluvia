@@ -35,7 +35,23 @@ export function criarPonto(raiz, ctx) {
       h("section", {}, h("h3", {}, "Ponto monitorado"), mapaEl, legendaMapa),
       h("section", {}, h("h3", {}, "Fotos recentes e classificação"), tira)));
 
+  // O diagnóstico detalhado e a localização continuam disponíveis, mas ficam recolhidos
+  // para que a tela principal mostre primeiro apenas leitura, gráfico, foto e status.
+  const filhos = [...raiz.children];
+  const tituloRelacao = filhos.find((el) => el.tagName === "H2");
+  const quadroRelacao = tituloRelacao?.nextElementSibling;
+  const paineisLocal = filhos.filter((el) => el.classList.contains("painel-dupla"));
+  const painelLocal = paineisLocal[1];
+  if (tituloRelacao && quadroRelacao && painelLocal) {
+    const relacaoSecao = h("details", { class: "secao-secundaria" }, h("summary", {}, "Como o status foi calculado"), quadroRelacao);
+    const localSecao = h("details", { class: "secao-secundaria" }, h("summary", {}, "Localização e fotos recentes"), painelLocal);
+    tituloRelacao.replaceWith(relacaoSecao);
+    painelLocal.replaceWith(localSecao);
+  }
+
   const mapa = criarMapa(mapaEl);
+  const secaoLocal = raiz.querySelector(".secao-secundaria:last-child");
+  secaoLocal?.addEventListener("toggle", () => { if (secaoLocal.open) reajustar(mapa); });
   selSensor.addEventListener("change", () => { salvarConfig({ sensor: selSensor.value }); atualizar(); });
   for (const i of [inpInicio, inpFim]) i.addEventListener("change", () => { estado.inicio = inpInicio.value; estado.fim = inpFim.value; atualizar(); });
 
@@ -43,8 +59,11 @@ export function criarPonto(raiz, ctx) {
     estado.sensores = await pegar("/painel/sensores");
     if (!estado.sensores.length) return false;
     const cfg = ctx.config();
-    const maisRecente = [...estado.sensores].sort((a, b) => a.idade_s - b.idade_s)[0].sensor_id;
-    const escolhido = estado.sensores.some((s) => s.sensor_id === cfg.sensor) ? cfg.sensor : maisRecente;
+    const comLeitura = estado.sensores.filter((s) => s.idade_s !== null && s.idade_s !== undefined);
+    const maisRecente = [...comLeitura].sort((a, b) => a.idade_s - b.idade_s)[0]?.sensor_id;
+    const escolhido = estado.sensores.some((s) => s.sensor_id === cfg.sensor)
+      ? cfg.sensor
+      : (maisRecente || estado.sensores[0].sensor_id);
     opcoes(selSensor, estado.sensores.map((s) => ({ valor: s.sensor_id, texto: s.bairro ? `${s.sensor_id} · ${s.bairro}` : s.sensor_id })), escolhido);
     return true;
   }
@@ -62,7 +81,7 @@ export function criarPonto(raiz, ctx) {
     }
     try {
       if (!(await carregarSensores())) {
-        limpar(kpis).append(aviso("info", "Aguardando a primeira leitura de um sensor."));
+        limpar(kpis).append(aviso("info", "Nenhum ponto monitorado está cadastrado no banco ainda. Para testar sem a ESP32, execute `docker compose --profile simulador up -d --build` na raiz do projeto."));
         return;
       }
       const id = selSensor.value;
