@@ -1,0 +1,527 @@
+\documentclass[12pt]{article}
+
+\usepackage{sbc-template}
+\usepackage{graphicx,url}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[brazil]{babel}
+\usepackage{array}
+\usepackage{float}
+
+\graphicspath{{../../relatorio_figuras/}{../../docs/}{../prints_mlflow/}{../prints_airflow/}}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{R}[1]{>{\raggedleft\arraybackslash}p{#1}}
+\renewcommand{\tablename}{Tabela}
+\renewcommand{\figurename}{Figura}
+% nomes de variaveis e de arquivos dentro de tabelas
+\newcommand{\arq}[1]{{\footnotesize\texttt{#1}}}
+
+\sloppy
+
+\title{PLUVIA: risco de alagamento por bairro no Recife\\ integrado a um sensor embarcado via MQTT}
+
+\author{Beatriz Victória Costa Pinto\inst{1}, Gabrielle Mastellari Velozo\inst{1},\\
+  Júlio César Aragão Vilas Bôas\inst{1},\\
+  Maria Cláudia Rodrigues Corrêa de Oliveira Andrade\inst{1},\\
+  Maria Fernanda Oliveira de Moura Duarte\inst{1},\\
+  Nina Henrique França Fernandes Bento de Sá\inst{1}, Sofia Gomes Tenório\inst{1}}
+
+\address{CESAR School -- Recife, PE -- Brasil\\
+  Disciplina de Aprendizado de Máquina
+  \email{\{bvcp,gmv2,jcavb,mcrcoa,mfomd,nhffbs,sgt\}@cesar.school}
+}
+
+\begin{document}
+
+\maketitle
+\pagestyle{empty}
+
+\begin{abstract}
+  PLUVIA estimates the daily flooding risk of each neighborhood of Recife and combines it with a water-level sensor
+  and a camera installed at a critical point. The model was trained on 219,882 neighborhood-days (2014--2021) with
+  only 162 flood records (0.07\%), using rainfall, astronomical tide, flood history and terrain features. Validated
+  leave-one-year-out, a regularized logistic regression reached a PR-AUC of 0.057 (chance: 0.0007) and caught 64\% of
+  the events among the 5\% highest-risk neighborhood-days. The model is tracked in MLflow, served by a FastAPI service,
+  fed hourly by Apache Airflow and shown in a Streamlit dashboard, all started with one Docker Compose command.
+\end{abstract}
+
+\begin{resumo}
+  O PLUVIA estima o risco diário de alagamento de cada bairro do Recife e o combina com um sensor de nível e uma
+  câmera instalados em um ponto crítico. O modelo foi treinado com 219.882 dias-bairro (2014--2021) e apenas 162
+  registros de alagamento (0,07\%), usando chuva, maré astronômica, histórico e relevo. Na validação deixando um ano
+  de fora, uma regressão logística regularizada alcançou PR-AUC de 0,057 (acaso: 0,0007) e capturou 64\% dos eventos
+  nos 5\% de dias-bairro de maior risco. O modelo é rastreado no MLflow, servido por uma API FastAPI, alimentado de
+  hora em hora pelo Apache Airflow e exibido em um dashboard Streamlit, tudo iniciado com um comando do Docker Compose.
+\end{resumo}
+
+\section{Introdução}
+
+Alagamentos são frequentes no Recife, cidade plana, cortada por rios e canais e sujeita à maré. A Defesa Civil
+registra as ocorrências, mas a decisão de onde concentrar a atenção em um dia de chuva depende de conhecimento
+acumulado e de observação local. O PLUVIA busca apoiar essa decisão com duas fontes complementares: um modelo que
+estima a \textbf{propensão} de cada bairro a alagar a partir de chuva, maré, histórico e relevo, e um sensor
+embarcado (ESP32-CAM com ultrassom) que mede o \textbf{nível da água agora} em um ponto e fotografa o local.
+
+O objetivo deste trabalho é construir a solução completa de aprendizado de máquina: análise exploratória do conjunto
+de dados histórico, modelagem e validação com métricas adequadas a um evento raro, rastreamento dos experimentos no
+MLflow, um pipeline orquestrado pelo Airflow que gera previsões para o dia atual, uma API de inferência, um
+dashboard e a conteinerização de todos os serviços. A Seção~\ref{sec:relacionados} resume trabalhos relacionados; a
+Seção~\ref{sec:dados} descreve os dados e a EDA; a Seção~\ref{sec:metodologia}, o protocolo de validação; a
+Seção~\ref{sec:modelagem}, os modelos e resultados; a Seção~\ref{sec:mlops}, a arquitetura e as práticas de MLOps;
+a Seção~\ref{sec:integracao}, os resultados da integração; e as Seções~\ref{sec:limitacoes} e~\ref{sec:conclusao}
+discutem limitações e concluem.
+
+\section{Trabalhos relacionados}\label{sec:relacionados}
+
+A revisão de \cite{mosavi:18} mostra que modelos de aprendizado de máquina, como árvores, florestas aleatórias,
+\textit{boosting} e redes neurais, vêm sendo usados para prever inundações em diferentes horizontes, normalmente a
+partir de séries de chuva e de vazão, e que a escolha do modelo depende muito da qualidade e da quantidade de
+eventos disponíveis. O PLUVIA difere desses trabalhos por trabalhar na escala do bairro e com o \textbf{registro
+administrativo} da Defesa Civil como rótulo, sem medição de vazão ou de lâmina d'água no histórico.
+
+Dois resultados metodológicos orientaram a avaliação. Para classes muito desbalanceadas, a curva de
+precisão $\times$ recall é mais informativa que a curva ROC \cite{saito:15}, o que motivou a PR-AUC como métrica de
+seleção. Para dados com estrutura temporal e espacial, a validação cruzada embaralhada superestima o desempenho, e
+partições em blocos são recomendadas \cite{roberts:17}; por isso validamos deixando um ano inteiro de fora. Os modelos
+foram implementados com o scikit-learn \cite{pedregosa:11}, incluindo floresta aleatória \cite{breiman:01} e AdaBoost
+\cite{freund:97}; a busca de hiperparâmetros usou o amostrador TPE \cite{bergstra:11} do Optuna \cite{akiba:19}; e o
+ciclo de vida dos modelos foi gerenciado com o MLflow \cite{zaharia:18}. A classificação das fotos do sensor usa o
+CLIP em modo \textit{zero-shot} \cite{radford:21}.
+
+\section{Dados e análise exploratória}\label{sec:dados}
+
+\subsection{Fontes e montagem do conjunto}
+
+O conjunto de dados (\textit{bootstrap dataset}) tem uma linha por \textbf{bairro $\times$ dia}, de 01/01/2014 a
+31/12/2021: 227.916 linhas, 78 bairros e 45 colunas. Ele foi montado a partir de quatro fontes:
+(i)~atendimentos da Defesa Civil do Recife \cite{recife:dados}, de onde saem o alvo e o histórico de alagamentos;
+(ii)~chuva horária da estação automática A301 do INMET \cite{inmet}; (iii)~maré astronômica calculada por análise
+harmônica (32 constituintes) ajustada à série horária do marégrafo do Recife \cite{uhslc} de 1955 a 1966 e validada em
+1967--1968 (RMSE de 0,11~m, 96\% da variância explicada), já que não há maré observada no período; e (iv)~limites dos
+bairros e faixas marginais dos rios \cite{recife:dados} e elevação Copernicus de cerca de 90~m \cite{openmeteo}.
+
+O alvo principal é \texttt{alagou\_estrito}: 1 quando há registro de ``Alagamentos'' ou ``Imóveis Alagados'' no
+bairro e no dia. O rótulo amplo, que também conta solicitações de monitoramento e vistoria, tem 314 positivos e mistura
+rotina com alagamento; o estrito tem \textbf{162 positivos (0,071\%)} e concentra o sinal nos dias de chuva forte.
+
+\subsection{Qualidade e tratamento}
+
+A verificação de integridade encontrou zero duplicatas bairro-dia, zero valores fisicamente impossíveis, nenhum evento
+estrito sem o amplo correspondente e a grade completa (2.922 dias por bairro). Os problemas restantes são de conteúdo, e
+os valores ausentes foram tratados conforme a causa (Tabela~\ref{tab:ausentes}). As decisões de preparação estão em
+\texttt{src/preparacao.py}, usado pelo notebook, pela DAG de inferência e pela API, para que treino e produção não
+divirjam.
+
+\begin{table}[H]
+\centering
+\caption{Valores ausentes por causa e tratamento adotado}
+\label{tab:ausentes}
+\begin{tabular}{L{2.4cm}L{5.0cm}L{1.4cm}L{4.4cm}}
+\hline
+\textbf{Tipo} & \textbf{Exemplo} & \textbf{Vazios} & \textbf{Tratamento} \\
+\hline
+Estrutural & \arq{dias\_desde\_ultimo\_} \arq{alag\_estrito} (nunca houve evento) & 56,6\% & Indicador ``nunca'' e valor sentinela \\
+Falha da estação & \arq{chuva\_dia\_mm} (A301 sem medição) & 3,5\% & Remover a linha: sem chuva não há o que prever \\
+Lacuna de junção & \arq{alt\_media\_m} (bairro não casou com o limite oficial) & 5,1\% & Mediana calculada só no treino \\
+\hline
+\end{tabular}
+\end{table}
+
+Após remover as linhas sem chuva medida, restaram \textbf{219.882 linhas}, mantendo os 162 positivos. As demais
+decisões, com a justificativa de cada uma, foram:
+\begin{itemize}
+\item excluir \texttt{n\_registros\_alag*}, que contam o próprio alvo do dia (vazamento);
+\item não usar bairro, regional ou coordenadas como entrada direta, para o modelo não decorar lugares; o bairro entra
+  como uma \textbf{propensão histórica} suavizada, calculada sem o ano da própria linha (a versão ingênua tinha
+  ROC-AUC de 0,875 no treino contra 0,800 da honesta e 0,752 na validação de 2019, o que mostra o vazamento);
+\item excluir fase lunar e dia do ano, que quase identificam datas específicas e levavam o modelo a decorar os poucos
+  dias de tempestade;
+\item aplicar \texttt{log1p} nas chuvas e nos contadores de dias (assimetria da chuva do dia cai de 5,40 para 0,94) e
+  padronizar as variáveis apenas para os modelos lineares, com média e desvio calculados no treino;
+\item definir dois cenários de variáveis: \textbf{A}, com a chuva do dia (29 variáveis), e \textbf{B}, só com a chuva
+  acumulada de dias anteriores (25 variáveis), para o caso em que a chuva do dia ainda não é conhecida.
+\end{itemize}
+
+\subsection{Visualizações e interpretação}
+
+A Figura~\ref{fig:alvo} mostra o alvo no tempo e no espaço. O número de eventos estritos cai de 64 em 2014 para 1 em
+2018 sem que a chuva explique: é uma mudança na prática de registro, não ausência de alagamentos. A taxa acompanha a
+estação chuvosa (abril a julho). Os eventos se concentram em poucos bairros (os 10 maiores somam 61\%) e em poucos dias
+(os 162 positivos caem em 78 dias, e os 10 maiores dias somam 40\%). Para o modelo, isso significa que as linhas de um
+mesmo dia não são independentes e que a validação precisa respeitar o tempo.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{alvo_tempo_espaco.png}
+\caption{Positivos por ano, taxa por mês, bairros com mais eventos e número de bairros com evento no mesmo dia}
+\label{fig:alvo}
+\end{figure}
+
+A Figura~\ref{fig:relacao} mostra a taxa de alagamento por faixa de cada variável. A chuva do dia tem comportamento de
+limiar: a taxa é de 0,02\% abaixo de 1~mm e salta para 2,4\% a partir de 50~mm, faixa que contém 73 dos 162 eventos. A
+chuva de 7 dias cresce de forma monotônica. Em dias com 30~mm ou mais, a maré na hora do pico não tem efeito
+monotônico. A altitude média do bairro tem sinal contrário ao esperado (bairros mais altos alagam mais), porque a
+média do bairro não representa as baixadas e canais onde a água se acumula; por isso ela não deve ser lida como causa.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{relacao_com_alvo.png}
+\caption{Taxa de alagamento estrito (\%) por faixa de chuva do dia, chuva de 7 dias, maré no pico da chuva, altitude média e área em faixa marginal}
+\label{fig:relacao}
+\end{figure}
+
+A Figura~\ref{fig:distribuicoes} mostra as distribuições muito assimétricas da chuva e dos contadores de dias, que
+justificam o \texttt{log1p}. A matriz de correlação (Figura~\ref{fig:correlacao}) mostra 7 pares com
+$|\rho| \geq 0{,}9$, como a chuva do dia e o pico horário (0,985) e as medidas de altitude: esses grupos carregam
+informação repetida, o que não prejudica as árvores mas divide a importância entre as variáveis na regressão logística.
+O mapa da Figura~\ref{fig:mapa} mostra a concentração espacial: 40 dos 78 bairros têm ao menos um evento estrito, e
+Linha do Tiro, Jardim São Paulo e Caxangá lideram.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{distribuicoes.png}
+\caption{Distribuições das principais variáveis numéricas}
+\label{fig:distribuicoes}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\begin{minipage}{.52\textwidth}
+\centering
+\includegraphics[width=\textwidth]{correlacao.png}
+\caption{Correlação entre as variáveis}
+\label{fig:correlacao}
+\end{minipage}\hfill
+\begin{minipage}{.44\textwidth}
+\centering
+\includegraphics[width=\textwidth]{mapa_eventos.png}
+\caption{Eventos estritos por bairro}
+\label{fig:mapa}
+\end{minipage}
+\end{figure}
+
+\section{Metodologia de validação e métricas}\label{sec:metodologia}
+
+O protocolo foi fixado \textbf{antes} de comparar modelos (Tabela~\ref{tab:protocolo}). A acurácia não serve: prever
+``nunca alaga'' acerta 99,9\% das linhas. A PR-AUC (\textit{average precision}) mede a qualidade do ranking para o
+evento raro, e um modelo aleatório teria PR-AUC igual à taxa de positivos, cerca de 0,0007. As métricas operacionais
+respondem à pergunta prática: se alertarmos os 5\% (ou 1\%) de dias-bairro de maior risco, quantos alagamentos pegamos
+e quantos alertas acertam?
+
+\begin{table}[H]
+\centering
+\caption{Protocolo de avaliação definido antes dos experimentos}
+\label{tab:protocolo}
+\begin{tabular}{L{3.6cm}L{10.0cm}}
+\hline
+\textbf{Decisão} & \textbf{Escolha} \\
+\hline
+Métrica de seleção & PR-AUC \\
+Métricas operacionais & Recall, precisão e F1 nos 5\% de maior risco; recall nos 1\%; ROC-AUC como complementar \\
+Validação principal & \textit{Leave-one-year-out}: cada ano de 2014--2021 é testado por um modelo treinado nos outros 7 \\
+Holdout cronológico & Treino 2014--2017 e teste 2018--2021, usado para a otimização de hiperparâmetros \\
+Incerteza & Reamostragem de \textbf{dias inteiros} (os eventos se agrupam por tempestade) para intervalos de 95\% \\
+Regra de escolha & O modelo mais simples cuja PR-AUC não seja claramente pior que a do melhor (o melhor precisa vencer em 95\% das reamostras) \\
+\hline
+\end{tabular}
+\end{table}
+
+A validação deixando um ano de fora funciona como um \textit{k-fold} com 8 \textit{folds} temporais: evita que linhas
+do mesmo dia de tempestade fiquem em treino e teste ao mesmo tempo. Para medir esse efeito, comparamos com um
+\textit{k-fold} estratificado embaralhado (Seção~\ref{sec:estabilidade}). O \textit{Leave-One-Out} não é aplicável:
+com 219.882 linhas exigiria o mesmo número de treinos, e cada \textit{fold} teria um único exemplo, quase sempre
+negativo, sem PR-AUC definida. O desbalanceamento foi tratado com pesos de classe (\texttt{class\_weight} ou peso
+maior para os positivos), sem reamostragem sintética.
+
+\section{Modelagem e resultados}\label{sec:modelagem}
+
+\subsection{Referências, baseline e modelos comparados}
+
+Antes de treinar, medimos duas referências sem aprendizado de máquina: ordenar os dias só pela chuva e combinar a taxa
+por faixa de chuva com a propensão do bairro (``chuva $\times$ bairro''). O \textbf{baseline} é a regressão logística
+com \texttt{class\_weight="balanced"} e regularização forte ($C=0{,}1$): é simples, interpretável e tem poucos
+parâmetros, o que reduz o risco de decorar 162 eventos. Da lista da disciplina comparamos a \textbf{árvore de decisão}
+(profundidade 5, folhas com pelo menos 300 linhas), a \textbf{floresta aleatória} e o \textbf{AdaBoost}, e incluímos o
+\textit{gradient boosting} (\texttt{HistGradientBoosting}) como modelo adicional. O KNN ficou de fora por ser lento em
+220 mil linhas e sensível à escala de variáveis heterogêneas, e o MLP porque, com cerca de 160 positivos, tende a
+decorar e é pouco explicável. Todos usam as mesmas variáveis (cenário A) e o mesmo protocolo.
+
+\begin{table}[H]
+\centering
+\caption{Comparação na validação deixando um ano de fora (cenário A, previsões agregadas)}
+\label{tab:comparacao}
+\begin{tabular}{L{4.2cm}R{1.4cm}R{1.5cm}R{1.8cm}R{1.8cm}R{1.5cm}}
+\hline
+\textbf{Modelo} & \textbf{PR-AUC} & \textbf{ROC-AUC} & \textbf{Recall top 1\%} & \textbf{Recall top 5\%} & \textbf{F1 top 5\%} \\
+\hline
+Regressão logística & 0,036 & 0,901 & 0,36 & 0,64 & 0,019 \\
+Árvore de decisão & 0,048 & 0,734 & 0,54 & 0,60 & 0,017 \\
+Floresta aleatória & 0,020 & 0,904 & 0,35 & 0,64 & 0,019 \\
+AdaBoost & 0,064 & 0,898 & 0,47 & 0,68 & 0,020 \\
+\textit{Gradient boosting} & 0,027 & 0,882 & 0,36 & 0,59 & 0,017 \\
+Referência: só chuva & 0,020 & 0,837 & 0,43 & 0,51 & 0,015 \\
+Referência: chuva $\times$ bairro & 0,044 & 0,842 & 0,44 & 0,59 & 0,017 \\
+\hline
+\end{tabular}
+\end{table}
+
+A Tabela~\ref{tab:comparacao} e a Figura~\ref{fig:curvas} resumem a comparação. Todas as PR-AUC ficam entre 30 e 90
+vezes acima do acaso (0,0007), mas os valores absolutos são baixos e os intervalos se sobrepõem: pela reamostragem de
+dias, a logística tem PR-AUC entre 0,018 e 0,075 e o AdaBoost entre 0,032 e 0,127. A Tabela~\ref{tab:media} mostra a
+média e o desvio entre os anos com pelo menos 5 eventos (2018 tem 1 evento e 2021 tem 2, e neles um único acerto muda o
+recall de 0\% para 100\%).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{comparacao_curvas.png}
+\caption{Curvas ROC e de precisão $\times$ recall de todos os modelos e das referências na validação por ano}
+\label{fig:curvas}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\caption{Média $\pm$ desvio entre os anos 2014--2017, 2019 e 2020}
+\label{tab:media}
+\begin{tabular}{L{4.4cm}L{2.6cm}L{2.6cm}L{2.6cm}}
+\hline
+\textbf{Modelo} & \textbf{PR-AUC} & \textbf{ROC-AUC} & \textbf{Recall top 5\%} \\
+\hline
+Regressão logística & 0,044 $\pm$ 0,039 & 0,911 $\pm$ 0,035 & 0,61 $\pm$ 0,18 \\
+Árvore de decisão & 0,049 $\pm$ 0,038 & 0,741 $\pm$ 0,087 & 0,52 $\pm$ 0,19 \\
+Floresta aleatória & 0,043 $\pm$ 0,046 & 0,919 $\pm$ 0,031 & 0,62 $\pm$ 0,15 \\
+AdaBoost & 0,128 $\pm$ 0,083 & 0,909 $\pm$ 0,044 & 0,72 $\pm$ 0,14 \\
+\textit{Gradient boosting} & 0,075 $\pm$ 0,073 & 0,896 $\pm$ 0,056 & 0,61 $\pm$ 0,17 \\
+Referência: chuva $\times$ bairro & 0,099 $\pm$ 0,057 & 0,894 $\pm$ 0,049 & 0,59 $\pm$ 0,23 \\
+\hline
+\end{tabular}
+\end{table}
+
+\subsection{Escolha do modelo e análise crítica}
+
+O AdaBoost tem a maior média em quase todas as métricas, mas \textbf{não vence de forma clara}: supera a logística em
+92\% das reamostras, abaixo dos 95\% exigidos pela regra. Além disso, no teste cronológico (treino 2014--2017, teste
+2018--2021) a PR-AUC do AdaBoost cai para 0,011, enquanto a logística otimizada fica em 0,033, e a logística tem o menor
+sobreajuste (Tabela~\ref{tab:overfit}). Pela regra do protocolo, o modelo final é a \textbf{regressão logística}, que
+também é a mais fácil de explicar à Defesa Civil: cada variável tem um coeficiente com sinal.
+
+Contra a referência ``só chuva'' os modelos vencem (a logística em 94\% das reamostras, a árvore e o AdaBoost em
+100\%): conhecer o bairro e o histórico ajuda além da chuva. Contra ``chuva $\times$ bairro'' há empate: só o AdaBoost
+passa dos 95\%. A conclusão é que a maior parte do sinal está em \textbf{quanto choveu} e \textbf{qual bairro costuma
+alagar}, e os modelos acrescentam pouco a isso com os dados atuais. No corte de 5\%, o modelo captura 104 dos 162
+eventos; os 58 perdidos ocorreram em dias de chuva mediana de 9~mm (63~mm nos capturados), e 53\% deles em dias com
+menos de 10~mm. São alagamentos que a chuva medida em um único ponto da cidade não explica.
+
+\subsection{Sobreajuste, estabilidade e generalização}\label{sec:estabilidade}
+
+A Tabela~\ref{tab:overfit} compara treino e validação. A floresta e o \textit{gradient boosting} decoram o treino
+(PR-AUC de 0,24 e 0,48 no treino contra 0,02 e 0,03 na validação); a logística tem diferença de apenas 0,009, sem
+sinais de subajuste na ROC-AUC (0,95 no treino e 0,90 na validação).
+
+\begin{table}[H]
+\centering
+\caption{PR-AUC no treino e na validação (diferença indica sobreajuste)}
+\label{tab:overfit}
+\begin{tabular}{L{4.4cm}R{2.4cm}R{2.6cm}R{2.4cm}}
+\hline
+\textbf{Modelo} & \textbf{Treino} & \textbf{Validação} & \textbf{Diferença} \\
+\hline
+Regressão logística & 0,045 & 0,036 & 0,009 \\
+Árvore de decisão & 0,062 & 0,048 & 0,014 \\
+Floresta aleatória & 0,242 & 0,020 & 0,221 \\
+AdaBoost & 0,185 & 0,064 & 0,122 \\
+\textit{Gradient boosting} & 0,480 & 0,027 & 0,453 \\
+\hline
+\end{tabular}
+\end{table}
+
+Entre os anos, o desempenho varia muito: o coeficiente de variação da PR-AUC da logística é 0,89, e o recall nos 5\%
+vai de 50\% (2014) a 89\% (2017). Com 162 eventos, boa parte da diferença entre modelos é ruído de quais anos tiveram
+tempestades. O \textit{k-fold} estratificado embaralhado deu resultado um pouco mais otimista que a validação por ano
+(PR-AUC 0,037 contra 0,034 e recall nos 5\% de 69\% contra 63\%), coerente com o vazamento entre linhas do mesmo dia. A
+curva de aprendizado (Figura~\ref{fig:aprendizado}) mostra a PR-AUC subindo de 0,012 com 2 anos de treino para 0,016
+com 4 e 0,036 com 7: mais anos de dados ainda ajudariam.
+
+\begin{figure}[H]
+\centering
+\begin{minipage}{.48\textwidth}
+\centering
+\includegraphics[width=\textwidth]{curva_aprendizado.png}
+\caption{Curva de aprendizado da regressão logística}
+\label{fig:aprendizado}
+\end{minipage}\hfill
+\begin{minipage}{.48\textwidth}
+\centering
+\includegraphics[width=\textwidth]{optuna_historico.png}
+\caption{Histórico das 30 tentativas do Optuna}
+\label{fig:optuna}
+\end{minipage}
+\end{figure}
+
+\subsection{Otimização de hiperparâmetros}
+
+Usamos o Optuna com o amostrador TPE (semente fixa) sobre a regressão logística, maximizando a PR-AUC média da validação
+por ano \textbf{só dentro de 2014--2017}, em 30 tentativas (Figura~\ref{fig:optuna}). O espaço foi $C$ de 0,001 a 10 em
+escala logarítmica e \texttt{class\_weight} nenhum ou \textit{balanced}. Escolhemos o TPE porque cada tentativa treina
+4 modelos: uma grade explodiria com hiperparâmetros contínuos, e a busca aleatória não aproveita as tentativas
+anteriores. A melhor configuração ($C=0{,}166$, sem peso de classe) teve PR-AUC de 0,083 na busca. No teste cronológico
+2018--2021, que a busca nunca viu, ela superou os parâmetros padrão (PR-AUC 0,033 contra 0,026; recall nos 5\% de 60\%
+contra 32\%) e foi adotada. A queda de 0,083 para 0,033 mostra quanto a busca é otimista com poucos eventos. Um
+experimento complementar com árvores fortemente regularizadas (floresta e \textit{boosting} com profundidade 2 a 4)
+reduziu o sobreajuste pela metade, mas não superou a logística no teste cronológico (venceu em 7\% e 20\% das
+reamostras), e a escolha foi mantida.
+
+\subsection{Modelo final, cenário B e importância das variáveis}
+
+Com os parâmetros otimizados, a validação por ano do cenário A deu PR-AUC de \textbf{0,057}, ROC-AUC de 0,893, recall
+de 48\% nos 1\% e de \textbf{64\%} nos 5\% de maior risco. O cenário B, sem a chuva do dia, cai para PR-AUC de 0,020,
+mantendo recall de 60\% nos 5\%. Como os parâmetros foram escolhidos usando parte dos mesmos anos, a estimativa
+honesta para dados novos é a do teste cronológico (0,033). A probabilidade bruta é muito pequena (a taxa base é
+0,07\%), por isso o sistema mostra um \textbf{nível de risco de 0 a 3}, com cortes definidos na validação: o nível 3
+cobre 0,5\% das linhas e 39,5\% dos eventos, com taxa de alagamento de 5,8\%.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=.85\textwidth]{painel_final_A.png}
+\caption{Modelo final (cenário A): matriz de confusão no corte de 5\%, curvas ROC e de precisão $\times$ recall e taxa por faixa de risco}
+\label{fig:painel}
+\end{figure}
+
+A chuva do dia domina: é o maior coeficiente (+0,97 por desvio padrão do \texttt{log1p}) e a variável cuja permutação
+mais derruba o desempenho no teste cronológico (queda de 0,12 na ROC-AUC). Em seguida vêm a propensão do bairro, a
+chuva do dia anterior e o tempo desde o último alagamento (sinal negativo). A logística e o AdaBoost concordam nas duas
+variáveis mais importantes (Figura~\ref{fig:importancia}). O relevo aparece pouco, provavelmente porque já está embutido
+na propensão do bairro.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{importancia_variaveis.png}
+\caption{Coeficientes do modelo final e importância por permutação no teste cronológico}
+\label{fig:importancia}
+\end{figure}
+
+\section{MLOps e arquitetura}\label{sec:mlops}
+
+A Figura~\ref{fig:arquitetura} mostra a arquitetura integrada. Todos os serviços sobem com \texttt{docker compose up}:
+broker Mosquitto, PostgreSQL, coletor MQTT, MLflow, Airflow (com banco de metadados próprio), API e dashboard. Na
+primeira subida, o Compose restaura um retrato do MLflow com os experimentos e os modelos registrados, importa o
+conjunto histórico para o banco e ativa as DAGs.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=.9\textwidth]{arquitetura_integrada.png}
+\caption{Arquitetura integrada: sensor, coleta, banco, DAGs do Airflow, MLflow, API e dashboard}
+\label{fig:arquitetura}
+\end{figure}
+
+\textbf{MLflow.} Os experimentos são separados por etapa: \texttt{alagamento\_eda\_preparacao} (parâmetros, hash do
+arquivo de dados, figuras e relatórios de qualidade), \texttt{baseline}, \texttt{comparacao-modelos} e
+\texttt{otimizacao}, este com uma \textit{run} aninhada por tentativa do Optuna (Figura~\ref{fig:mlflow}). Cada
+\textit{run} de modelo guarda parâmetros, métricas, artefatos (matriz de confusão, curvas, métricas por ano) e o modelo
+com assinatura de entrada. Os modelos finais estão no \textit{Model Registry} como \texttt{risco\_alagamento} (cenário A)
+e \texttt{risco\_alagamento\_cenario\_B}, com o alias \texttt{campeao}, pelo qual a API os carrega, sem caminho de
+arquivo fixo.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{05_compare_grafico.png}
+\caption{Comparação de \textit{runs} na interface do MLflow}
+\label{fig:mlflow}
+\end{figure}
+
+\textbf{Aquisição e MQTT.} A ESP32-CAM publica a distância até a água a cada 2~s em \texttt{pluvia/sensor01/leituras}
+e uma foto a cada 10~s em \texttt{pluvia/sensor01/camera}. O coletor valida as mensagens, grava as leituras (com o
+bairro e o nível da água) e as fotos no PostgreSQL e envia alerta por e-mail quando o nível passa do limite. Um
+simulador publica nos mesmos tópicos quando o hardware não está disponível.
+
+\textbf{Airflow.} Quatro DAGs formam o pipeline (Figura~\ref{fig:airflow}), todas com 3 retentativas com espera
+crescente e aviso de falha por e-mail: \texttt{pluvia\_ingestao} (a cada 15 minutos) classifica as fotos novas pela API
+e agrega o sensor por dia; \texttt{pluvia\_clima} (de hora em hora) busca a chuva no Open-Meteo e calcula a maré
+harmônica; \texttt{pluvia\_inferencia} (de hora em hora) monta as variáveis de hoje para os 78 bairros com o mesmo código
+de preparação do treino, chama a API e grava as previsões com o modelo e a versão; e \texttt{pluvia\_preparacao} (de
+hora em hora) monta a tabela \texttt{dados\_campo\_dia} (chuva, maré, nível do sensor, fotos e previsão por sensor e
+dia), disponível para treino, e cruza a previsão com o sensor.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{01_dags_pluvia.png}
+\caption{DAGs do PLUVIA na interface do Airflow}
+\label{fig:airflow}
+\end{figure}
+
+\textbf{API.} A API FastAPI expõe \texttt{GET /saude} (modelo, banco, broker e MLflow), \texttt{GET /leituras},
+\texttt{GET /metricas}, \texttt{POST /previsao/lote} (usado pela DAG e pela ponte MQTT), \texttt{POST /imagem}
+(classificação CLIP da foto em lixo, água, normal ou fora de contexto) e \texttt{POST /risco}. Este último devolve o
+nível do modelo, do sensor e da foto e o \textbf{nível final}, o maior dos três, dizendo qual fonte o determinou. A
+entrada é validada com Pydantic e a documentação automática fica em \texttt{/docs}. Uma ponte MQTT
+(\texttt{embarcado/csv\_mqtt\_modelo.py}) também permite enviar recortes do CSV por MQTT e receber as previsões no
+mesmo protocolo.
+
+\textbf{Dashboard.} O painel Streamlit tem quatro abas: o ponto monitorado (nível em tempo real, série do sensor,
+última foto e sua classe), o risco por bairro (mapa e tabela dos 78 bairros por cenário e modelo, histórico de 7 dias),
+o modelo (PR-AUC, ROC-AUC, recall, matriz de confusão, versão em produção) e o sistema (estado do broker, do coletor,
+da API, do Airflow e do MLflow e última execução de cada DAG).
+
+\section{Resultados da integração}\label{sec:integracao}
+
+O fluxo completo sensor $\rightarrow$ MQTT $\rightarrow$ banco $\rightarrow$ Airflow $\rightarrow$ API $\rightarrow$
+dashboard foi verificado no Docker Compose com o simulador do sensor, e a aquisição com a ESP32-CAM real foi testada em
+bancada. A DAG \texttt{pluvia\_inferencia} executou com sucesso, inclusive por agendamento, sem intervenção, gerando
+previsões para os 78 bairros com o modelo do cenário B. Como não chove durante a demonstração, a DAG aceita um
+\textbf{cenário simulado} que substitui a chuva dos últimos dias e fica gravado com a previsão: com a chuva real do
+período, os 78 bairros ficaram no nível 0; com o cenário de chuva extrema, dentro do máximo observado no treino, 66
+bairros foram para o nível 1, 9 para o 2 e 2 para o 3.
+
+A fusão também foi verificada ao vivo: com 18~cm de água medidos em Afogados (nível 2 do sensor) e o modelo no nível 0,
+o \texttt{/risco} devolveu nível final 2 com origem no sensor. A ponte MQTT processou 2.000 linhas do CSV histórico em
+4 lotes, sem erros. A suíte de testes automatizados tem 161 testes do pipeline e do dashboard, 32 do lado embarcado e
+27 da API, todos passando.
+
+O modelo usa o cenário B em produção por dois motivos: a chuva do dia ainda não aconteceu por inteiro no momento da
+previsão, e o Open-Meteo subestima o INMET usado no treino (em 2018 e 2019, cerca de 22\% no total diário e 64\% no
+pico horário). A tabela \texttt{dados\_campo\_dia} marca quando o modelo subestimou o risco (sensor 2 níveis acima),
+quando alarmou sem confirmação e quando a foto e o ultrassom divergem, o que responde à pergunta ``e se o sensor
+falhar?'' e prepara a validação do modelo contra medições reais.
+
+\section{Limitações}\label{sec:limitacoes}
+
+\begin{itemize}
+\item O rótulo é o \textbf{registro} da Defesa Civil, não o alagamento medido. A queda de 64 eventos em 2014 para 1 em
+  2018 reflete a prática de registro, e a propensão do bairro mistura vulnerabilidade real com onde se registra mais.
+\item São só 162 eventos em 78 dias: as métricas têm incerteza grande, e diferenças pequenas entre modelos são empate.
+\item O modelo tem pouco poder absoluto (PR-AUC de 0,057 contra 0,0007 do acaso) e precisão baixa: nos 5\% de maior
+  risco, cerca de 1 alerta em 100 coincide com um registro. Ele serve para \textbf{priorizar}, não para decidir sozinho.
+\item Uma só estação de chuva (A301) para a cidade, sem dados desde 2022; em produção a chuva vem do Open-Meteo, que
+  subestima a do treino. O histórico de alagamentos acaba em 2021 e entra neutro nas previsões de hoje.
+\item A maré é astronômica (sem ressaca), e a altitude é a média do bairro, não a do ponto crítico.
+\item O conjunto histórico não tem nível de água medido, então o sensor não é variável do modelo: a combinação é feita
+  por regra. A classificação das fotos é \textit{zero-shot} e os limites do sensor são provisórios.
+\item O retreino automático (treinar, registrar e promover se a métrica melhorar) não foi implementado.
+\end{itemize}
+
+\section{Conclusão}\label{sec:conclusao}
+
+O PLUVIA entrega uma solução completa de aprendizado de máquina para um problema real e difícil: prever um evento raro,
+agrupado no tempo e no espaço e rotulado por registros administrativos. A EDA orientou decisões que evitam vazamento
+(propensão do bairro sem o próprio ano, exclusão de variáveis que identificam datas) e um protocolo de validação que
+respeita o tempo. A regressão logística regularizada foi escolhida por uma regra definida antes dos experimentos: não é a
+de maior média, mas é a mais estável, a que menos sobreajusta, a mais explicável e a que melhor se manteve no teste
+cronológico. Com ela, os 5\% de dias-bairro de maior risco concentram 64\% dos alagamentos registrados. O modelo está
+integrado a um pipeline reprodutível (MLflow, Airflow, API, dashboard e Docker Compose) que combina a previsão com a
+medição do sensor e a foto do ponto.
+
+Como trabalhos futuros, destacam-se: obter chuva de 2022 em diante (APAC e CEMADEN) para um teste em dados novos;
+usar a altitude relativa à drenagem em vez da média do bairro; acumular meses de leituras do sensor para validar o
+risco previsto contra o nível medido e, depois, usá-lo como variável; e automatizar o retreino com promoção do modelo
+condicionada à métrica.
+
+\section*{Declaração de uso de inteligência artificial}
+
+Declaro que utilizei as ferramentas de Inteligência Artificial ChatGPT e Claude neste trabalho/atividade para pair
+programming, otimização do tempo de desenvolvimento, auxílio em pesquisas e revisão textual. O uso ocorreu nas etapas
+de desenvolvimento do código, pesquisa e redação/revisão da documentação. Revisei criticamente o conteúdo gerado e
+assumo a responsabilidade integral pela versão final apresentada.
+
+\bibliographystyle{sbc}
+\bibliography{referencias}
+
+\end{document}
