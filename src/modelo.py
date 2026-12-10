@@ -15,7 +15,7 @@ import preparacao as prep
 SEMENTE = 42
 # do mais simples ao mais complexo (a regra de parcimonia percorre nesta ordem).
 # logistica = baseline; arvore, floresta e adaboost = os tres modelos da lista da especificacao;
-# boosting (HistGradientBoosting) = modelo adicional, fora da lista (depende de aval do professor)
+# boosting (HistGradientBoosting) = modelo adicional, fora da lista (aprovado pelo professor)
 COMPLEXIDADE = ["logistica", "arvore", "floresta", "adaboost", "boosting"]
 BASELINE = "logistica"
 MODELOS_DA_LISTA = ["arvore", "floresta", "adaboost"]
