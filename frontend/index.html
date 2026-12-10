@@ -30,6 +30,8 @@
       <span>Prever · Monitorar · Alertar</span>
     </div>
     <button role="tab" id="tab-ponto" data-aba="ponto" aria-controls="aba-ponto" aria-selected="true">Ponto monitorado</button>
+    <button role="tab" id="tab-status" data-aba="status" aria-controls="aba-status" aria-selected="false">Status integrado</button>
+    <button role="tab" id="tab-local" data-aba="local" aria-controls="aba-local" aria-selected="false">Localização e fotos</button>
     <button role="tab" id="tab-risco" data-aba="risco" aria-controls="aba-risco" aria-selected="false">Risco por bairro</button>
     <button role="tab" id="tab-modelo" data-aba="modelo" aria-controls="aba-modelo" aria-selected="false">Métricas do modelo</button>
     <button role="tab" id="tab-sistema" data-aba="sistema" aria-controls="aba-sistema" aria-selected="false">Saúde do sistema</button>
@@ -38,6 +40,8 @@
   <main id="conteudo">
     <noscript><div class="aviso aviso-erro">Este painel precisa de JavaScript para funcionar.</div></noscript>
     <section id="aba-ponto" role="tabpanel" aria-labelledby="tab-ponto"></section>
+    <section id="aba-status" role="tabpanel" aria-labelledby="tab-status" hidden></section>
+    <section id="aba-local" role="tabpanel" aria-labelledby="tab-local" hidden></section>
     <section id="aba-risco" role="tabpanel" aria-labelledby="tab-risco" hidden></section>
     <section id="aba-modelo" role="tabpanel" aria-labelledby="tab-modelo" hidden></section>
     <section id="aba-sistema" role="tabpanel" aria-labelledby="tab-sistema" hidden></section>

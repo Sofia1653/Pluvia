@@ -22,16 +22,21 @@ const ctx = {
   },
 };
 
-const INTERVALOS_MS = { ponto: 5000, risco: 15000, modelo: 60000, sistema: 10000 };
+const INTERVALOS_MS = { ponto: 5000, status: 5000, local: 15000, risco: 15000, modelo: 60000, sistema: 10000 };
+const ponto = criarPonto({ ponto: $("aba-ponto"), status: $("aba-status"), local: $("aba-local") }, ctx);
 const paineis = {
-  ponto: criarPonto($("aba-ponto"), ctx),
+  ponto,
+  status: { atualizar: () => ponto.atualizar() },
+  local: { atualizar: () => ponto.atualizar(), aoMostrar: () => ponto.aoMostrar() },
   risco: criarRisco($("aba-risco"), ctx),
   modelo: criarModelo($("aba-modelo"), ctx),
   sistema: criarSistema($("aba-sistema"), ctx),
 };
 const validacao = criarValidacao($("aba-risco"), ctx);
 const atualizadores = {
-  ponto: () => paineis.ponto.atualizar(),
+  ponto: () => ponto.atualizar(),
+  status: () => ponto.atualizar(),
+  local: () => ponto.atualizar(),
   risco: () => Promise.all([paineis.risco.atualizar(), validacao.atualizar()]),
   modelo: () => paineis.modelo.atualizar(),
   sistema: () => paineis.sistema.atualizar(),

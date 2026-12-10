@@ -6,7 +6,8 @@ import { graficoLinha } from "./graficos.js";
 import { criarMapa, marcarPonto, reajustar } from "./mapa.js";
 import { NIVEIS, diaMes, formatarDuracao, formatarNumero, formatarPercentual, horarioRecife, hojeEmRecife, limitesValidos, rotuloNivel, somarDias } from "./util.js";
 
-export function criarPonto(raiz, ctx) {
+/** As telas do ponto ficam em tres abas (`raizes.ponto`, `raizes.status`, `raizes.local`), mas partilham uma unica busca de dados. */
+export function criarPonto(raizes, ctx) {
   const hoje = hojeEmRecife();
   const estado = { sensores: [], inicio: somarDias(hoje, -6), fim: hoje, ultimoBairro: null };
 
@@ -15,6 +16,7 @@ export function criarPonto(raiz, ctx) {
   const inpFim = h("input", { type: "date", id: "data-final", value: estado.fim });
   const avisos = h("div", { id: "avisos-ponto", "aria-live": "polite" });
   const kpis = h("div", { class: "grade-kpis", id: "kpis-ponto" }, aviso("info", "Carregando…"));
+  const kpisFontes = h("div", { class: "grade-kpis", id: "kpis-fontes" });
   const grafico = h("div", { id: "grafico-nivel" });
   const legendaGrafico = h("p", { class: "nota" });
   const fotoCaixa = h("div", { class: "foto-caixa" });
@@ -22,38 +24,23 @@ export function criarPonto(raiz, ctx) {
   const mapaEl = h("div", { class: "mapa mapa-pequeno", id: "mapa-ponto" });
   const legendaMapa = h("p", { class: "nota" });
   const tira = h("div", { class: "tira-fotos", id: "tira-fotos" });
+  const resumoStatus = h("p", { class: "nota resumo-ponto" });
+  const resumoLocal = h("p", { class: "nota resumo-ponto" });
 
-  raiz.append(
+  raizes.ponto.append(
     h("div", { class: "controles" }, campo("Sensor", selSensor), campo("Data inicial", inpInicio), campo("Data final", inpFim)),
     avisos, kpis,
     h("div", { class: "painel-dupla" },
       h("section", {}, h("h3", {}, "Nível da água ao longo do tempo"), grafico, legendaGrafico),
-      h("section", {}, h("h3", {}, "Última foto"), fotoCaixa)),
-    h("h2", {}, "Relação entre sensor, imagem e modelo"),
-    h("div", { class: "quadro" }, relacao),
-    h("div", { class: "painel-dupla", style: "margin-top:16px" },
+      h("section", {}, h("h3", {}, "Última foto"), fotoCaixa)));
+  raizes.status.append(resumoStatus, kpisFontes,
+    h("h2", {}, "Como o status foi calculado"), h("div", { class: "quadro" }, relacao));
+  raizes.local.append(resumoLocal,
+    h("div", { class: "painel-empilhado" },
       h("section", {}, h("h3", {}, "Ponto monitorado"), mapaEl, legendaMapa),
       h("section", {}, h("h3", {}, "Fotos recentes e classificação"), tira)));
 
-  // O diagnóstico detalhado e a localização continuam disponíveis, mas ficam recolhidos
-  // para que a tela principal mostre primeiro apenas leitura, gráfico, foto e status.
-  const filhos = [...raiz.children];
-  const tituloRelacao = filhos.find((el) => el.tagName === "H2");
-  const quadroRelacao = tituloRelacao?.nextElementSibling;
-  const paineisLocal = filhos.filter((el) => el.classList.contains("painel-dupla"));
-  const painelLocal = paineisLocal[1];
-  if (tituloRelacao && quadroRelacao && painelLocal) {
-    const relacaoSecao = h("details", { class: "secao-secundaria" }, h("summary", {}, "Como o status foi calculado"), quadroRelacao);
-    const localSecao = h("details", { class: "secao-secundaria" }, h("summary", {}, "Localização e fotos recentes"));
-
-    tituloRelacao.replaceWith(relacaoSecao);
-    painelLocal.replaceWith(localSecao);
-    localSecao.append(painelLocal);
-  }
-
   const mapa = criarMapa(mapaEl);
-  const secaoLocal = raiz.querySelector(".secao-secundaria:last-child");
-  secaoLocal?.addEventListener("toggle", () => { if (secaoLocal.open) reajustar(mapa); });
   selSensor.addEventListener("change", () => { salvarConfig({ sensor: selSensor.value }); atualizar(); });
   for (const i of [inpInicio, inpFim]) i.addEventListener("change", () => { estado.inicio = inpInicio.value; estado.fim = inpFim.value; atualizar(); });
 
@@ -104,6 +91,9 @@ export function criarPonto(raiz, ctx) {
     else if (u.desatualizada) avisos.append(aviso("atencao", `O sensor ${d.sensor_id} não envia leituras há ${formatarDuracao(u.idade_s)} (mais de 10 minutos). Verifique o sensor, o Wi-Fi, o broker e o coletor.`));
 
     const statusNivel = d.status ? d.status.nivel : null;
+    const resumo = `Sensor ${d.sensor_id} · ${diaMes(d.periodo.inicio)} a ${diaMes(d.periodo.fim)} (para trocar, use a aba Ponto monitorado).`;
+    resumoStatus.textContent = resumo;
+    resumoLocal.textContent = resumo;
     limpar(kpis).append(
       cartao({ titulo: "Status do ponto", grande: true, nivel: statusNivel,
         valor: d.status ? rotuloNivel(d.status.nivel) : "Sem leitura recente",
@@ -114,6 +104,9 @@ export function criarPonto(raiz, ctx) {
       cartao({ titulo: "Máximo de hoje", valor: d.nivel_maximo_hoje_cm === null ? "Sem leituras" : `${formatarNumero(d.nivel_maximo_hoje_cm)} cm` }),
       cartao({ titulo: "Leituras em alerta (período)", valor: formatarNumero(d.periodo.leituras_em_alerta, 0),
         ajuda: `Leituras do período com nível Alerta ou Crítico (a partir de ${d.limites_pct[1]}% da altura), entre ${formatarNumero(d.periodo.n_leituras, 0)} leituras.` }),
+      );
+    limpar(kpisFontes).append(
+      cartao({ titulo: "Status do ponto", grande: true, nivel: statusNivel, valor: d.status ? rotuloNivel(d.status.nivel) : "Sem leitura recente" }),
       cartao({ titulo: "Bairro monitorado", valor: d.bairro || "Sem bairro" }),
       cartao({ titulo: "Risco do modelo (hoje)", valor: d.modelo ? rotuloNivel(d.modelo.nivel) : "Sem previsão", nivel: d.modelo ? d.modelo.nivel : null,
         ajuda: d.modelo ? `${d.modelo.modelo} v${d.modelo.versao} · cenário ${d.modelo.cenario}` : "A DAG pluvia_inferencia grava a previsão de hoje de hora em hora." }),
