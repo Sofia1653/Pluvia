@@ -22,7 +22,7 @@ também para **conferir o modelo** (validação cruzada). O sensor não entra co
    e marca as divergências (validação cruzada).
 7. **API** `POST /risco` devolve o nível do modelo, do sensor, da foto e o **final** (o maior), dizendo qual fonte o determinou.
    Com `cenario_modelo` (`A` ou `B`) usa só a previsão desse modelo; sem ele, a mais recente de qualquer modelo.
-8. **Dashboard** mostra tudo e o estado de cada serviço.
+8. **Painel web** (`frontend/`, HTML/CSS/JS servido pela API) mostra tudo e o estado de cada serviço.
 
 ## Tabelas do banco (`schema.sql`; bancos antigos usam `migrations/`)
 

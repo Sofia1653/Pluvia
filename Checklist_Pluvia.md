@@ -108,9 +108,9 @@ Ingestão:
 - [~]  Integração do modelo ao pipeline com consumo automático de novos dados (CC 7): demonstrar que uma leitura nova gera uma previsão nova sem ninguém rodar nada à mão. A DAG roda sozinha de hora em hora e o `/risco` reflete uma leitura nova do sensor na hora (`nivel_final`). Mas a probabilidade do modelo não depende do sensor, só de chuva e maré: a "previsão nova" vem da chuva nova, não da leitura. Dizer isso na apresentação.  
 
 
-      Dashboard (Streamlit)
+      Dashboard (front-end web em HTML/CSS/JS, servido pela API; o Streamlit foi substituído)
 
-- [x]  ~~Dashboard (Streamlit, bloco "Funcionalidade do dashboard" e 15 pts do Embarcados). Hoje ele lê arquivos do coletor; precisa passar a consumir a API e o banco. Deve ter, cada um verificável na demonstração:~~  
+- [x]  ~~Dashboard (agora front-end web `frontend/`, antes Streamlit; bloco "Funcionalidade do dashboard" e 15 pts do Embarcados). Hoje ele lê arquivos do coletor; precisa passar a consumir a API e o banco. Deve ter, cada um verificável na demonstração:~~  
 - [x] ~~Interatividade: seletor de bairro e de ponto, intervalo de datas e atualização automática; ajuste dos limiares na barra lateral (já existe a altura do sensor).~~ Sensor (ponto), datas e limiares na aba do ponto; data, cenário/modelo e bairro na aba de risco. Atualiza a cada 5 s.  
 - [x] ~~Dados da infraestrutura em tempo real: nível da água atual e série temporal do sensor, última foto com a classificação, vindos do banco ou da API (não de arquivo).~~ Leituras, foto e classe vêm do banco (`fotos_sensor`); só o JPEG vem do volume do coletor.  
 - [x] ~~Indicadores (KPIs): nível atual, status do ponto (0–3), máximo do dia, tempo desde a última leitura, contagem de alertas.~~ Leituras em alerta no período e bairros em alerta pela previsão de hoje.  
