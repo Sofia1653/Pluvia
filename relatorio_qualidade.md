@@ -57,3 +57,14 @@ Os resultados completos estão nos notebooks `01_eda_preparacao.ipynb` e `02_mod
 - **Cenário B (sem a chuva do dia):** recall@top5% de ~60% (A: ~64%), mas PR-AUC cai de 0,057 para 0,020.
 - **Curva de aprendizado:** a PR-AUC ainda sobe de 4 para 7 anos de treino (0,016 → 0,036): mais dados ajudariam.
 - **Modelo registrado:** `risco_alagamento` e `risco_alagamento_cenario_B` (regressão logística), com alias `campeao`. A saída bruta é muito pequena (taxa base de 0,07%): exibir o **nível de risco (0–3)** e não a probabilidade em %.
+
+## Extensão para 2014–2024 e meses de chuva (atualização 10/12/2026)
+Detalhes e números em `notebooks/03_dados_2022_2024_e_meses_chuva.ipynb`.
+- **Dataset estendido:** `python data/estender_dataset.py` gera `csv/dataset_ml_bairro_dia_2014_2024.csv` (313.404 linhas, mesmas colunas). Só dados reais. Os rótulos de 2022–2024 vêm da Defesa Civil com a mesma regra, e o script confere que a leitura reproduz exatamente os 314 (amplo) e 162 (estrito) pares de 2014–2021.
+- **Eventos estritos:** 162 → **421** (2022: 111, 2023: 64, 2024: 84). Em 2022–2024 quase todo registro de alagamento é "Alagamentos"/"Imóveis Alagados", e a taxa é ~4 vezes a de 2014–2021: **mudança na forma de registrar**.
+- **Chuva 2022–2024:** a A301 não tem dados desses anos. Usamos o Open-Meteo `best_match` (ECMWF IFS 9 km desde 2017) no ponto da A301, calibrado por mapeamento de quantis ajustado em 2017–2021. A correlação diária com a A301 é de só **0,51**. O sinal chuva → alagamento se mantém nesses anos.
+- **Teste cronológico (treino 2014–2021, teste 2022–2024):**
+  - floresta, boosting e AdaBoost: PR-AUC ~0,073–0,078, contra ~0,036 das referências sem ML; vencem "chuva × bairro" em 97–99% das reamostras de dias;
+  - floresta: recall de 63% alertando 5% dos bairro-dias;
+  - logística: 0,052 / 64%.
+- **Meses de chuva (mar–ago):** mantém 87% dos eventos com metade das linhas, mas, avaliando as mesmas linhas, treinar só em mar–ago **não melhora** os modelos de forma consistente. A PR-AUC maior vem da taxa base maior.
