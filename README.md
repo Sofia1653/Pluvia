@@ -9,13 +9,13 @@ Tema: **Ciências, vida e ambiente**.
 |---|---|
 | Beatriz Victória Costa Pinto | [@biacosta7](https://github.com/biacosta7) |
 | Gabrielle Mastellari Velozo | [@gabsvelozo](https://github.com/gabsvelozo) |
-| Júlio César Aragão Vilas Bôas | PREENCHER |
+| Júlio César Aragão Vilas Bôas | [@JulioVilasBoas](https://github.com/JulioVilasBoas) |
 | Maria Cláudia Rodrigues Corrêa de Oliveira Andrade | [@Maria-ClaudiaA](https://github.com/Maria-ClaudiaA) |
-| Maria Fernanda Oliveira de Moura Duarte | PREENCHER |
+| Maria Fernanda Oliveira de Moura Duarte | [@nananmoura](https://github.com/nananmoura) |
 | Nina Henrique França Fernandes Bento de Sá | [@ninahffbs](https://github.com/ninahffbs) |
 | Sofia Gomes Tenório | [@Sofia1653](https://github.com/Sofia1653) |
 
-**Google Sites do projeto:** PREENCHER
+**Google Sites do projeto:** [sites.google.com/cesar.school/pluvia](https://sites.google.com/cesar.school/pluvia)
 
 O PLUVIA monitora pontos críticos de alagamento no Recife. Uma ESP32-CAM com sensor ultrassônico HC-SR04
 mede a distância até a superfície da água e fotografa o ponto. Os dados vão por Wi-Fi e MQTT até um broker
