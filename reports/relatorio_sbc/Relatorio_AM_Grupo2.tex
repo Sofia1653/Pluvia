@@ -455,17 +455,43 @@ conjunto histórico para o banco e ativa as DAGs.
 
 \textbf{MLflow.} Os experimentos são separados por etapa: \texttt{alagamento\_eda\_preparacao} (parâmetros, hash do
 arquivo de dados, figuras e relatórios de qualidade), \texttt{baseline}, \texttt{comparacao-modelos} e
-\texttt{otimizacao}, este com uma \textit{run} aninhada por tentativa do Optuna (Figura~\ref{fig:mlflow}). Cada
-\textit{run} de modelo guarda parâmetros, métricas, artefatos (matriz de confusão, curvas, métricas por ano) e o modelo
-com assinatura de entrada. Os modelos finais estão no \textit{Model Registry} como \texttt{risco\_alagamento} (cenário A)
-e \texttt{risco\_alagamento\_cenario\_B}, com o alias \texttt{campeao}, pelo qual a API os carrega, sem caminho de
-arquivo fixo.
+\texttt{otimizacao}, este com uma \textit{run} aninhada por tentativa do Optuna (Figuras~\ref{fig:mlflow}
+e~\ref{fig:mlflow-detalhes}). Cada \textit{run} de modelo guarda parâmetros, métricas, artefatos (matriz de confusão,
+curvas, métricas por ano) e o modelo com assinatura de entrada. Os modelos finais estão no \textit{Model Registry} como
+\texttt{risco\_alagamento} (cenário A) e \texttt{risco\_alagamento\_cenario\_B}, com o alias \texttt{campeao}, pelo
+qual a API os carrega, sem caminho de arquivo fixo.
 
 \begin{figure}[H]
 \centering
 \includegraphics[width=\textwidth]{05_compare_grafico.png}
 \caption{Comparação de \textit{runs} na interface do MLflow}
 \label{fig:mlflow}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\begin{minipage}{.49\textwidth}
+\centering
+\includegraphics[width=\textwidth]{mlflow_experimentos.png}\\[1pt]
+{\footnotesize (a) Experimentos e \textit{runs} de \texttt{comparacao-modelos}}
+\end{minipage}\hfill
+\begin{minipage}{.49\textwidth}
+\centering
+\includegraphics[width=\textwidth]{mlflow_optuna_aninhadas.png}\\[1pt]
+{\footnotesize (b) \textit{Runs} aninhadas das tentativas do Optuna}
+\end{minipage}\\[6pt]
+\begin{minipage}{.49\textwidth}
+\centering
+\includegraphics[width=\textwidth]{mlflow_assinatura.png}\\[1pt]
+{\footnotesize (c) Modelo salvo com assinatura de entrada}
+\end{minipage}\hfill
+\begin{minipage}{.49\textwidth}
+\centering
+\includegraphics[width=\textwidth]{mlflow_registry_campeao.png}\\[1pt]
+{\footnotesize (d) \textit{Model Registry} com o alias \texttt{campeao}}
+\end{minipage}
+\caption{Organização dos experimentos, otimização e registro do modelo no MLflow}
+\label{fig:mlflow-detalhes}
 \end{figure}
 
 \textbf{Aquisição e MQTT.} A ESP32-CAM publica a distância até a água a cada 2~s em \texttt{pluvia/sensor01/leituras}
