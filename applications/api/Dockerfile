@@ -9,6 +9,8 @@ RUN pip install --no-cache-dir -r api/requirements.txt
 COPY applications/api/ /app/api/
 COPY src/ /app/src/
 COPY applications/dashboard/classificador.py /app/src/classificador.py
+# front-end web (HTML, CSS e JavaScript puros): a API o serve em /
+COPY frontend/ /app/frontend/
 
 ENV PYTHONPATH=/app/src
 

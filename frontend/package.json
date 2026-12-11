@@ -1,0 +1,6 @@
+{
+  "name": "pluvia-frontend",
+  "private": true,
+  "type": "module",
+  "description": "Front-end web do PLUVIA (HTML, CSS e JavaScript puros, sem build). O package.json existe so para o Node tratar js/ como modulos nos testes (tests/frontend)."
+}

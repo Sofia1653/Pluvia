@@ -2,7 +2,7 @@
 #   cp .env.example .env      (e troque as senhas)
 #   docker compose up -d --build
 #
-#   Dashboard  http://localhost:8501      API (docs)  http://localhost:8000/docs
+#   Painel web http://localhost:8000 (ou :8501)   API (docs)  http://localhost:8000/docs
 #   MLflow     http://localhost:5000      Airflow     http://localhost:8080
 #   MQTT       localhost:1883 (a ESP32 usa o IP deste computador na rede)
 #   Postgres   localhost:5432
@@ -210,13 +210,21 @@ services:
       PLUVIA_BROKER_PORTA: ${PLUVIA_BROKER_PORTA:-1883}
       PLUVIA_ALTURA_CM: ${PLUVIA_ALTURA_CM:-30}      # altura padrao para converter o nivel da agua em % (mesma regra do painel)
       MLFLOW_TRACKING_URI: http://mlflow:5000
+      # usados pelos endpoints /painel/... que alimentam o front-end web (frontend/), servido pela propria API em /
+      PLUVIA_MLFLOW_URL: http://mlflow:5000
+      PLUVIA_AIRFLOW_URL: http://airflow-webserver:8080
+      AIRFLOW_ADMIN_USER: ${AIRFLOW_ADMIN_USER:-admin}
+      AIRFLOW_ADMIN_PASSWORD: ${AIRFLOW_ADMIN_PASSWORD:?defina no .env}
+      PLUVIA_DADOS_DIR: /app/data
 
     volumes:
       - ./mlruns:/app/mlruns
       - ./csv:/app/csv:ro
       - hf_cache:/root/.cache/huggingface   # modelo CLIP (~600 MB): evita baixar de novo ao recriar o container
+      - dados_embarcado:/app/data:ro        # fotos gravadas pelo coletor (o front-end as exibe)
     ports:
-      - "8000:8000"
+      - "8000:8000"      # API (/docs) e o front-end web (/)
+      - "8501:8000"      # a porta que o painel sempre usou: http://localhost:8501 abre o mesmo front-end
     depends_on:
       postgres:
         condition: service_healthy
@@ -227,28 +235,6 @@ services:
       interval: 10s
       timeout: 5s
       retries: 6
-    restart: unless-stopped
-
-  dashboard:
-    build:
-      context: .
-      dockerfile: applications/dashboard/Dockerfile
-    environment:
-      PLUVIA_DB_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres/${POSTGRES_DB}
-      PLUVIA_API_URL: http://api:8000
-      PLUVIA_MLFLOW_URL: http://mlflow:5000
-      PLUVIA_AIRFLOW_URL: http://airflow-webserver:8080
-      AIRFLOW_ADMIN_USER: ${AIRFLOW_ADMIN_USER:-admin}
-      AIRFLOW_ADMIN_PASSWORD: ${AIRFLOW_ADMIN_PASSWORD:?defina no .env}
-      PLUVIA_BROKER: ${PLUVIA_BROKER:-mosquitto}
-      PLUVIA_BROKER_PORTA: ${PLUVIA_BROKER_PORTA:-1883}
-    ports:
-      - "8501:8501"
-    volumes:
-      - dados_embarcado:/app/data
-    depends_on:
-      - coletor
-      - api
     restart: unless-stopped
 
   # ---------------------------------------------------------------- Airflow (banco de metadados proprio)

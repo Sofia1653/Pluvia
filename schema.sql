@@ -201,6 +201,7 @@ CREATE TABLE dados_campo_dia (                     -- dados de campo por sensor 
 );
 
 CREATE INDEX IF NOT EXISTS leituras_sensor_ts_idx ON leituras_sensor (ts_utc DESC, leitura_id DESC);
+CREATE INDEX IF NOT EXISTS leituras_sensor_sensor_ts_idx ON leituras_sensor (sensor_id, ts_utc DESC);   -- serie e ultima leitura por sensor (front-end)
 CREATE INDEX IF NOT EXISTS fotos_sensor_ts_idx ON fotos_sensor (sensor_id, ts_utc DESC);
 
 -- ================================================================ VIEWS (dataset de ML)

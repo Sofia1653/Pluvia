@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 import requests
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "applications" / "dashboard"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 import fontes
 
 

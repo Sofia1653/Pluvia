@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PLUVIA — monitoramento de alagamentos</title>
+  <link rel="icon" type="image/jpeg" href="assets/logo-pluvia.jpeg">
+  <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+  <link rel="stylesheet" href="css/estilo-escuro.css">
+</head>
+<body>
+  <a class="pular" href="#conteudo">Pular para o conteúdo</a>
+
+  <header class="topo">
+    <div class="topo-contexto">
+      <strong>Painel operacional</strong>
+      <span>Dados do pipeline de monitoramento e previsão do Recife</span>
+    </div>
+    <div class="topo-acoes">
+      <span id="atualizado" class="atualizado" aria-live="polite">Carregando…</span>
+      <button id="btn-agora" type="button" class="botao">Atualizar agora</button>
+      <button id="btn-pausar" type="button" class="botao botao-claro" aria-pressed="false">Pausar atualização</button>
+      <button id="btn-config" type="button" class="botao botao-claro">Configurar o ponto</button>
+    </div>
+  </header>
+
+  <nav class="abas" role="tablist" aria-label="Seções do painel">
+    <div class="marca-sidebar">
+      <img src="assets/logo-pluvia.jpeg" alt="Logo PLUVIA">
+      <span>Prever · Monitorar · Alertar</span>
+    </div>
+    <button role="tab" id="tab-ponto" data-aba="ponto" aria-controls="aba-ponto" aria-selected="true">Ponto monitorado</button>
+    <button role="tab" id="tab-status" data-aba="status" aria-controls="aba-status" aria-selected="false">Status integrado</button>
+    <button role="tab" id="tab-local" data-aba="local" aria-controls="aba-local" aria-selected="false">Localização e fotos</button>
+    <button role="tab" id="tab-risco" data-aba="risco" aria-controls="aba-risco" aria-selected="false">Risco por bairro</button>
+    <button role="tab" id="tab-modelo" data-aba="modelo" aria-controls="aba-modelo" aria-selected="false">Métricas do modelo</button>
+    <button role="tab" id="tab-sistema" data-aba="sistema" aria-controls="aba-sistema" aria-selected="false">Saúde do sistema</button>
+  </nav>
+
+  <main id="conteudo">
+    <noscript><div class="aviso aviso-erro">Este painel precisa de JavaScript para funcionar.</div></noscript>
+    <section id="aba-ponto" role="tabpanel" aria-labelledby="tab-ponto"></section>
+    <section id="aba-status" role="tabpanel" aria-labelledby="tab-status" hidden></section>
+    <section id="aba-local" role="tabpanel" aria-labelledby="tab-local" hidden></section>
+    <section id="aba-risco" role="tabpanel" aria-labelledby="tab-risco" hidden></section>
+    <section id="aba-modelo" role="tabpanel" aria-labelledby="tab-modelo" hidden></section>
+    <section id="aba-sistema" role="tabpanel" aria-labelledby="tab-sistema" hidden></section>
+  </main>
+
+  <footer class="rodape">
+    PLUVIA · Grupo 2 · CESAR School · os dados vêm da API (<a href="/docs">/docs</a>) · o nível final é o maior entre o modelo, o sensor e a foto
+  </footer>
+
+  <dialog id="dlg-config" aria-labelledby="dlg-titulo">
+    <form method="dialog" id="form-config">
+      <h2 id="dlg-titulo">Configurar o ponto</h2>
+      <p class="dica">Estes valores ficam só neste navegador e valem para o status do ponto e para a contagem de leituras em alerta.</p>
+      <label class="campo"><span>Altura do sensor até o fundo seco (cm)</span>
+        <input id="cfg-altura" type="number" min="5" max="400" step="1" placeholder="em branco = usar a altura cadastrada do sensor"></label>
+      <label class="campo"><span>Atenção a partir de (% da altura)</span><input id="cfg-atencao" type="number" min="0" max="100" step="1"></label>
+      <label class="campo"><span>Alerta a partir de (% da altura)</span><input id="cfg-alerta" type="number" min="0" max="100" step="1"></label>
+      <label class="campo"><span>Crítico a partir de (% da altura)</span><input id="cfg-critico" type="number" min="0" max="100" step="1"></label>
+      <p id="cfg-erro" class="aviso aviso-erro" role="alert" hidden></p>
+      <div class="dlg-botoes">
+        <button type="button" id="cfg-padrao" class="botao botao-claro">Restaurar padrão</button>
+        <button type="button" id="cfg-cancelar" class="botao botao-claro">Cancelar</button>
+        <button type="submit" id="cfg-salvar" class="botao" value="ok">Salvar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="vendor/leaflet/leaflet.js"></script>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
