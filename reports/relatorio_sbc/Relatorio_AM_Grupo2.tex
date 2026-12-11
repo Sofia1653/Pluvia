@@ -554,16 +554,19 @@ qual a API os carrega, sem caminho de arquivo fixo.
 
 \textbf{Aquisição e MQTT.} A ESP32-CAM publica a distância até a água a cada 2~s em \texttt{pluvia/sensor01/leituras}
 e uma foto a cada 10~s em \texttt{pluvia/sensor01/camera}. O coletor valida as mensagens, grava as leituras (com o
-bairro e o nível da água) e as fotos no PostgreSQL e envia alerta por e-mail quando o nível passa do limite. Um
+bairro e o nível da água) no PostgreSQL e as fotos em disco, em um volume do Docker, registrando no banco o caminho e o
+tamanho de cada uma, e envia alerta por e-mail quando o nível passa do limite. Um
 simulador publica nos mesmos tópicos quando o hardware não está disponível.
 
-\textbf{Airflow.} Quatro DAGs formam o pipeline (Figura~\ref{fig:airflow}), todas com 3 retentativas com espera
-crescente e aviso de falha por e-mail: \texttt{pluvia\_ingestao} (a cada 15 minutos) classifica as fotos novas pela API
+\textbf{Airflow.} Cinco DAGs formam o pipeline (Figura~\ref{fig:airflow}), todas com retentativas e aviso de falha
+por e-mail. As quatro de processamento têm 3 retentativas com espera crescente: \texttt{pluvia\_ingestao} (a cada 15 minutos) classifica as fotos novas pela API
 e agrega o sensor por dia; \texttt{pluvia\_clima} (de hora em hora) busca a chuva no Open-Meteo e calcula a maré
 harmônica; \texttt{pluvia\_inferencia} (de hora em hora) monta as variáveis de hoje para os 78 bairros com o mesmo código
 de preparação do treino, chama a API e grava as previsões com o modelo e a versão; e \texttt{pluvia\_preparacao} (de
 hora em hora) monta a tabela \texttt{dados\_campo\_dia} (chuva, maré, nível do sensor, fotos e previsão por sensor e
-dia), disponível para treino, e cruza a previsão com o sensor.
+dia), disponível para treino, e cruza a previsão com o sensor. A quinta, \texttt{pluvia\_saude} (a cada 15 minutos,
+com 2 retentativas), verifica se as leituras do sensor continuam chegando ao banco e falha, disparando o aviso, quando
+não chega nenhuma em uma hora.
 
 \begin{figure}[H]
 \centering
@@ -582,7 +585,8 @@ mesmo protocolo.
 
 \textbf{Dashboard.} O painel é uma aplicação web em HTML, CSS e JavaScript, sem \textit{framework} nem etapa de
 compilação, servida pela própria API (porta 8000) e alimentada por rotas \texttt{/painel/*} que leem o banco, o MLflow
-e o Airflow. Ele substituiu uma primeira versão em Streamlit e tem seis abas (Figura~\ref{fig:dashboard}): o ponto
+e o Airflow. Ele substituiu no Compose uma primeira versão em Streamlit, mantida no repositório
+(\texttt{applications/dashboard/}) como referência, e tem seis abas (Figura~\ref{fig:dashboard}): o ponto
 monitorado (nível atual, série do sensor com os limites de nível, última foto e sua classe), o status integrado (nível
 de cada fonte e qual delas determinou o nível final), a localização e as fotos recentes, o risco por bairro (mapa e
 tabela dos 78 bairros por data, cenário e modelo, histórico das previsões e a validação cruzada previsão $\times$
@@ -612,8 +616,9 @@ período, data e cenário e ajusta a altura do sensor e os limites de nível.
 \section{Resultados da integração}\label{sec:integracao}
 
 O fluxo completo sensor $\rightarrow$ MQTT $\rightarrow$ banco $\rightarrow$ Airflow $\rightarrow$ API $\rightarrow$
-dashboard foi verificado no Docker Compose com o simulador do sensor, e a aquisição com a ESP32-CAM real foi testada em
-bancada. A DAG \texttt{pluvia\_inferencia} executou com sucesso, inclusive por agendamento, sem intervenção, gerando
+dashboard foi verificado no Docker Compose com o simulador do sensor. Com a ESP32-CAM real, além do teste de bancada,
+foi verificada a cadeia placa $\rightarrow$ MQTT $\rightarrow$ coletor $\rightarrow$ PostgreSQL, com o nível da água
+calculado pelo coletor a partir da altura cadastrada do sensor. A DAG \texttt{pluvia\_inferencia} executou com sucesso, inclusive por agendamento, sem intervenção, gerando
 previsões para os 78 bairros com o modelo do cenário B. Como não chove durante a demonstração, a DAG aceita um
 \textbf{cenário simulado} que substitui a chuva dos últimos dias e fica gravado com a previsão: com a chuva real do
 período, os 78 bairros ficaram no nível 0; com o cenário de chuva extrema, dentro do máximo observado no treino, 66
