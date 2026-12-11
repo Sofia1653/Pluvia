@@ -59,7 +59,7 @@ Os resultados completos estão nos notebooks `01_eda_preparacao.ipynb` e `02_mod
 - **Modelo registrado:** `risco_alagamento` e `risco_alagamento_cenario_B` (regressão logística), com alias `campeao`. A saída bruta é muito pequena (taxa base de 0,07%): exibir o **nível de risco (0–3)** e não a probabilidade em %.
 
 ## Extensão para 2014–2024 e meses de chuva (atualização 10/12/2026)
-Detalhes e números em `notebooks/03_dados_2022_2024_e_meses_chuva.ipynb`.
+Detalhes e números em `notebooks/teste_dados_ampliados.ipynb`.
 - **Dataset estendido:** `python data/estender_dataset.py` gera `csv/dataset_ml_bairro_dia_2014_2024.csv` (313.404 linhas, mesmas colunas). Só dados reais. Os rótulos de 2022–2024 vêm da Defesa Civil com a mesma regra, e o script confere que a leitura reproduz exatamente os 314 (amplo) e 162 (estrito) pares de 2014–2021.
 - **Eventos estritos:** 162 → **421** (2022: 111, 2023: 64, 2024: 84). Em 2022–2024 quase todo registro de alagamento é "Alagamentos"/"Imóveis Alagados", e a taxa é ~4 vezes a de 2014–2021: **mudança na forma de registrar**.
 - **Chuva 2022–2024:** a A301 não tem dados desses anos. Usamos o Open-Meteo `best_match` (ECMWF IFS 9 km desde 2017) no ponto da A301, calibrado por mapeamento de quantis ajustado em 2017–2021. A correlação diária com a A301 é de só **0,51**. O sinal chuva → alagamento se mantém nesses anos.
