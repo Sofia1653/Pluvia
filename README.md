@@ -1,6 +1,6 @@
 ﻿# PLUVIA — monitoramento de alagamentos com ESP32-CAM (Grupo 2)
 
-Projeto da disciplina **Sistemas Embarcados** (CESAR School), professores Bella Nunes e Jymmy Barreto.
+Projeto da disciplina **Sistemas Embarcados** (CESAR School), professores Bella Nunes, Jymmy Barreto, Erick Simões e Diego Bezerra.
 Tema: **Ciências, vida e ambiente**.
 
 **Integrantes**
