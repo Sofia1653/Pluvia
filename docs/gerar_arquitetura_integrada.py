@@ -102,7 +102,7 @@ ax.text(55, 26.6, "/imagem (a ingestão classifica as fotos pela API)", fontsize
 
 # ---------------------------------------------------------------- 6. dashboard
 faixa(-8, 7.5, "Apresentação")
-caixa(8, 114, -6.5, 5, "Dashboard (Streamlit · porta 8501 · atualiza a cada 5 s)",
+caixa(8, 114, -6.5, 5, "Painel web (HTML/CSS/JS servido pela API · porta 8000 · atualiza a cada 5 s)",
       ["Ponto monitorado (sensor, foto, status integrado) · Risco por bairro (mapa, histórico, validação cruzada) · Modelo (métricas, matriz de confusão)",
        "Sistema (semáforo de banco, broker, coletor, API, MLflow e Airflow; última mensagem; última execução de cada DAG)"], "ui", tam=8.7)
 for x in (21, 54, 97):

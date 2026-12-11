@@ -3,6 +3,20 @@
 Projeto da disciplina **Sistemas Embarcados** (CESAR School), professores Bella Nunes e Jymmy Barreto.
 Tema: **Ciências, vida e ambiente**.
 
+**Integrantes**
+
+| Nome | GitHub |
+|---|---|
+| Beatriz Victória Costa Pinto | [@biacosta7](https://github.com/biacosta7) |
+| Gabrielle Mastellari Velozo | [@gabsvelozo](https://github.com/gabsvelozo) |
+| Júlio César Aragão Vilas Bôas | PREENCHER |
+| Maria Cláudia Rodrigues Corrêa de Oliveira Andrade | [@Maria-ClaudiaA](https://github.com/Maria-ClaudiaA) |
+| Maria Fernanda Oliveira de Moura Duarte | PREENCHER |
+| Nina Henrique França Fernandes Bento de Sá | [@ninahffbs](https://github.com/ninahffbs) |
+| Sofia Gomes Tenório | [@Sofia1653](https://github.com/Sofia1653) |
+
+**Google Sites do projeto:** PREENCHER
+
 O PLUVIA monitora pontos críticos de alagamento no Recife. Uma ESP32-CAM com sensor ultrassônico HC-SR04
 mede a distância até a superfície da água e fotografa o ponto. Os dados vão por Wi-Fi e MQTT até um broker
 Mosquitto. Um coletor Python valida e grava as leituras no PostgreSQL e as fotos em disco e manda um alerta por
