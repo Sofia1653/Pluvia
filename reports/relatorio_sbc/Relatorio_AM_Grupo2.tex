@@ -420,9 +420,9 @@ taxa base sobe, mas, avaliando as mesmas linhas, treinar só nesses meses não m
 \centering
 \caption{Treino em 2014--2021 e teste em 2022--2024 (cenário A; taxa base de 0,30\%)}
 \label{tab:ampliados}
-\begin{tabular}{L{4.4cm}R{1.5cm}R{1.9cm}R{1.9cm}R{2.6cm}}
+\begin{tabular}{L{5.0cm}R{1.6cm}R{1.8cm}R{1.9cm}R{2.2cm}}
 \hline
-\textbf{Modelo} & \textbf{PR-AUC} & \textbf{Recall top 5\%} & \textbf{Precisão top 5\%} & \textbf{Vence chuva $\times$ bairro} \\
+\textbf{Modelo} & \textbf{PR-AUC} & \textbf{Recall top 5\%} & \textbf{Precisão top 5\%} & \textbf{Vence a referência$^*$} \\
 \hline
 Regressão logística & 0,052 & 0,64 & 0,039 & 80\% \\
 Árvore de decisão & 0,038 & 0,51 & 0,031 & 59\% \\
@@ -432,6 +432,7 @@ AdaBoost & 0,071 & 0,53 & 0,032 & 97\% \\
 Referência: só chuva & 0,035 & 0,43 & 0,026 & -- \\
 Referência: chuva $\times$ bairro & 0,036 & 0,46 & 0,028 & -- \\
 \hline
+\multicolumn{5}{l}{\footnotesize $^*$ Reamostras de dias em que a PR-AUC supera a da referência ``chuva $\times$ bairro''.}
 \end{tabular}
 \end{table}
 
@@ -470,26 +471,20 @@ qual a API os carrega, sem caminho de arquivo fixo.
 
 \begin{figure}[H]
 \centering
-\begin{minipage}{.49\textwidth}
-\centering
 \includegraphics[width=\textwidth]{mlflow_experimentos.png}\\[1pt]
-{\footnotesize (a) Experimentos e \textit{runs} de \texttt{comparacao-modelos}}
-\end{minipage}\hfill
-\begin{minipage}{.49\textwidth}
+{\footnotesize (a) Experimentos separados e \textit{runs} de \texttt{comparacao-modelos}}\\[6pt]
+\begin{minipage}[b]{.55\textwidth}
 \centering
 \includegraphics[width=\textwidth]{mlflow_optuna_aninhadas.png}\\[1pt]
 {\footnotesize (b) \textit{Runs} aninhadas das tentativas do Optuna}
-\end{minipage}\\[6pt]
-\begin{minipage}{.49\textwidth}
+\end{minipage}\hfill
+\begin{minipage}[b]{.43\textwidth}
 \centering
 \includegraphics[width=\textwidth]{mlflow_assinatura.png}\\[1pt]
 {\footnotesize (c) Modelo salvo com assinatura de entrada}
-\end{minipage}\hfill
-\begin{minipage}{.49\textwidth}
-\centering
-\includegraphics[width=\textwidth]{mlflow_registry_campeao.png}\\[1pt]
+\end{minipage}\\[6pt]
+\includegraphics[width=.9\textwidth]{mlflow_registry_campeao.png}\\[1pt]
 {\footnotesize (d) \textit{Model Registry} com o alias \texttt{campeao}}
-\end{minipage}
 \caption{Organização dos experimentos, otimização e registro do modelo no MLflow}
 \label{fig:mlflow-detalhes}
 \end{figure}
