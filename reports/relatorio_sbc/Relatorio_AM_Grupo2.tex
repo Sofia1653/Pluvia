@@ -399,6 +399,47 @@ na propensão do bairro.
 \label{fig:importancia}
 \end{figure}
 
+\subsection{Experimento adicional: dados ampliados até 2024}\label{sec:ampliados}
+
+Para testar o modelo em anos que ele nunca viu, ampliamos o conjunto até 2024 só com dados reais
+(\texttt{data/estender\_dataset.py} e \texttt{notebooks/teste\_dados\_ampliados.ipynb}). Os rótulos de 2022--2024 vêm
+dos mesmos arquivos da Defesa Civil, com a mesma regra; a leitura reproduz exatamente os 162 eventos estritos de
+2014--2021 e acrescenta \textbf{259}. Como a A301 não tem dados desde 2022, a chuva desses anos vem do Open-Meteo, a
+mesma fonte usada em produção, calibrada para a distribuição da A301 por mapeamento de quantis (correlação diária de
+0,51 com a A301 em 2017--2021). A taxa de eventos em 2022--2024 (0,30\%) é cerca de quatro vezes a de 2014--2021,
+outra mudança na prática de registro.
+
+Os modelos foram treinados em 2014--2021, com os parâmetros padrão, e testados em 2022--2024
+(Tabela~\ref{tab:ampliados}). Nesse teste os modelos de conjunto têm o dobro da PR-AUC das referências e vencem
+``chuva $\times$ bairro'' em 97\% a 99\% das reamostras de dias, acima do limite de 95\% do protocolo, o que não
+acontecia com os dados até 2021. A regressão logística mantém o recall, mas vence a referência em PR-AUC em só 80\% das
+reamostras. Também testamos restringir treino e teste aos meses de chuva (março a agosto): a PR-AUC sobe porque a
+taxa base sobe, mas, avaliando as mesmas linhas, treinar só nesses meses não melhorou os modelos de forma consistente.
+
+\begin{table}[H]
+\centering
+\caption{Treino em 2014--2021 e teste em 2022--2024 (cenário A; taxa base de 0,30\%)}
+\label{tab:ampliados}
+\begin{tabular}{L{5.0cm}R{1.6cm}R{1.8cm}R{1.9cm}R{2.2cm}}
+\hline
+\textbf{Modelo} & \textbf{PR-AUC} & \textbf{Recall top 5\%} & \textbf{Precisão top 5\%} & \textbf{Vence a referência$^*$} \\
+\hline
+Regressão logística & 0,052 & 0,64 & 0,039 & 80\% \\
+Árvore de decisão & 0,038 & 0,51 & 0,031 & 59\% \\
+Floresta aleatória & 0,073 & 0,63 & 0,038 & 99\% \\
+AdaBoost & 0,071 & 0,53 & 0,032 & 97\% \\
+\textit{Gradient boosting} & 0,078 & 0,51 & 0,031 & 99\% \\
+Referência: só chuva & 0,035 & 0,43 & 0,026 & -- \\
+Referência: chuva $\times$ bairro & 0,036 & 0,46 & 0,028 & -- \\
+\hline
+\multicolumn{5}{l}{\footnotesize $^*$ Reamostras de dias em que a PR-AUC supera a da referência ``chuva $\times$ bairro''.}
+\end{tabular}
+\end{table}
+
+O resultado não muda o modelo em produção, escolhido pelo protocolo com os dados até 2021, mas indica dois próximos
+passos: retreinar com 2014--2024 e reavaliar a escolha entre a logística e os modelos de conjunto. Ele também mostra que
+os modelos continuam úteis quando a chuva vem do Open-Meteo, como acontece em produção.
+
 \section{MLOps e arquitetura}\label{sec:mlops}
 
 A Figura~\ref{fig:arquitetura} mostra a arquitetura integrada. Todos os serviços sobem com \texttt{docker compose up}:
@@ -415,17 +456,37 @@ conjunto histórico para o banco e ativa as DAGs.
 
 \textbf{MLflow.} Os experimentos são separados por etapa: \texttt{alagamento\_eda\_preparacao} (parâmetros, hash do
 arquivo de dados, figuras e relatórios de qualidade), \texttt{baseline}, \texttt{comparacao-modelos} e
-\texttt{otimizacao}, este com uma \textit{run} aninhada por tentativa do Optuna (Figura~\ref{fig:mlflow}). Cada
-\textit{run} de modelo guarda parâmetros, métricas, artefatos (matriz de confusão, curvas, métricas por ano) e o modelo
-com assinatura de entrada. Os modelos finais estão no \textit{Model Registry} como \texttt{risco\_alagamento} (cenário A)
-e \texttt{risco\_alagamento\_cenario\_B}, com o alias \texttt{campeao}, pelo qual a API os carrega, sem caminho de
-arquivo fixo.
+\texttt{otimizacao}, este com uma \textit{run} aninhada por tentativa do Optuna (Figuras~\ref{fig:mlflow}
+e~\ref{fig:mlflow-detalhes}). Cada \textit{run} de modelo guarda parâmetros, métricas, artefatos (matriz de confusão,
+curvas, métricas por ano) e o modelo com assinatura de entrada. Os modelos finais estão no \textit{Model Registry} como
+\texttt{risco\_alagamento} (cenário A) e \texttt{risco\_alagamento\_cenario\_B}, com o alias \texttt{campeao}, pelo
+qual a API os carrega, sem caminho de arquivo fixo.
 
 \begin{figure}[H]
 \centering
 \includegraphics[width=\textwidth]{05_compare_grafico.png}
 \caption{Comparação de \textit{runs} na interface do MLflow}
 \label{fig:mlflow}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{mlflow_experimentos.png}\\[1pt]
+{\footnotesize (a) Experimentos separados e \textit{runs} de \texttt{comparacao-modelos}}\\[6pt]
+\begin{minipage}[b]{.55\textwidth}
+\centering
+\includegraphics[width=\textwidth]{mlflow_optuna_aninhadas.png}\\[1pt]
+{\footnotesize (b) \textit{Runs} aninhadas das tentativas do Optuna}
+\end{minipage}\hfill
+\begin{minipage}[b]{.43\textwidth}
+\centering
+\includegraphics[width=\textwidth]{mlflow_assinatura.png}\\[1pt]
+{\footnotesize (c) Modelo salvo com assinatura de entrada}
+\end{minipage}\\[6pt]
+\includegraphics[width=.9\textwidth]{mlflow_registry_campeao.png}\\[1pt]
+{\footnotesize (d) \textit{Model Registry} com o alias \texttt{campeao}}
+\caption{Organização dos experimentos, otimização e registro do modelo no MLflow}
+\label{fig:mlflow-detalhes}
 \end{figure}
 
 \textbf{Aquisição e MQTT.} A ESP32-CAM publica a distância até a água a cada 2~s em \texttt{pluvia/sensor01/leituras}
@@ -491,7 +552,9 @@ falhar?'' e prepara a validação do modelo contra medições reais.
 \item O modelo tem pouco poder absoluto (PR-AUC de 0,057 contra 0,0007 do acaso) e precisão baixa: nos 5\% de maior
   risco, cerca de 1 alerta em 100 coincide com um registro. Ele serve para \textbf{priorizar}, não para decidir sozinho.
 \item Uma só estação de chuva (A301) para a cidade, sem dados desde 2022; em produção a chuva vem do Open-Meteo, que
-  subestima a do treino. O histórico de alagamentos acaba em 2021 e entra neutro nas previsões de hoje.
+  subestima a do treino. O histórico de alagamentos do modelo em produção acaba em 2021 e entra neutro nas previsões de
+  hoje. No experimento da Seção~\ref{sec:ampliados}, a chuva de 2022--2024 é a do Open-Meteo calibrada, que concorda só
+  em parte com a A301.
 \item A maré é astronômica (sem ressaca), e a altitude é a média do bairro, não a do ponto crítico.
 \item O conjunto histórico não tem nível de água medido, então o sensor não é variável do modelo: a combinação é feita
   por regra. A classificação das fotos é \textit{zero-shot} e os limites do sensor são provisórios.
@@ -509,7 +572,8 @@ cronológico. Com ela, os 5\% de dias-bairro de maior risco concentram 64\% dos 
 integrado a um pipeline reprodutível (MLflow, Airflow, API, dashboard e Docker Compose) que combina a previsão com a
 medição do sensor e a foto do ponto.
 
-Como trabalhos futuros, destacam-se: obter chuva de 2022 em diante (APAC e CEMADEN) para um teste em dados novos;
+Como trabalhos futuros, destacam-se: retreinar o modelo com os dados ampliados até 2024 e reavaliar o campeão
+(Seção~\ref{sec:ampliados}); obter chuva medida de 2022 em diante (APAC e CEMADEN) no lugar da reanálise;
 usar a altitude relativa à drenagem em vez da média do bairro; acumular meses de leituras do sensor para validar o
 risco previsto contra o nível medido e, depois, usá-lo como variável; e automatizar o retreino com promoção do modelo
 condicionada à métrica.

@@ -161,5 +161,5 @@ Fase 5 — Fechamento (03/12 a 12/12)
 Extras necessários
 
 - [ ]  Decidir com o grupo: uma estrutura de pastas para as duas disciplinas e onde fica o código de ML (este repositório ou pluvia-ml). Sugestão: manter applications/, schematics/ e docs/; mover src/main.cpp para esp32-esp8266/ (serve como embedded/ da AM); adicionar dags/, api/, notebooks/, mlruns/, reports/.  
-- [ ]  Confirmar com o professor de AM: prazo e uso de modelo extra, se houver.
+- [x]  Confirmar com o professor de AM: prazo e uso de modelo extra, se houver. O professor aprovou o gradient boosting como modelo adicional.
 
